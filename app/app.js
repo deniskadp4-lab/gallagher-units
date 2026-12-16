@@ -262,16 +262,25 @@ function cat3D(u){
   // keep the camera when only the mode changes; frame the unit when it is another unit or size
   const key = [u.t, u.W, u.W2, u.H, u.D].join();
   if (key != catKey){
-    catKey = key; const big = Math.max(ex, ez, u.H - y0);
+    catKey = key; const big = Math.max(ex, ez, u.H - y0), asp = catCv.clientWidth && catCv.clientHeight ? catCv.clientWidth / catCv.clientHeight : 1.4, far = clamp(1.25 / asp, 1, 2.2);
     // from the front right: most single doors hang on the left, so they open out of the way
-    Object.assign(catView.cam, {yaw:L ? 0.78 : 0.45, pitch:0.28, dist:big * 1.55 + 500, target:[ex/2, (u.H + y0)/2, ez/2 + (L ? 0 : 150)]});
+    Object.assign(catView.cam, {yaw:L ? 0.78 : 0.45, pitch:0.28, dist:(big * 1.55 + 500) * far, target:[ex/2, (u.H + y0)/2, ez/2 + (L ? 0 : 150)]});
   }
   requestAnimationFrame(() => catView.render());
 }
 function bindCat3D(){
-  let drag = null;
-  catCv.addEventListener('pointerdown', e => { drag = {x:e.clientX, y:e.clientY, yaw:catView.cam.yaw, pitch:catView.cam.pitch}; catCv.setPointerCapture(e.pointerId); });
-  catCv.addEventListener('pointermove', e => { if (!drag) return;
+  let drag = null, pinch = null; const pts = new Map();
+  const gap = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  catCv.addEventListener('pointerdown', e => { pts.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    if (pts.size == 2){ drag = null; pinch = {d:gap(), dist:catView.cam.dist}; return; }
+    drag = {x:e.clientX, y:e.clientY, yaw:catView.cam.yaw, pitch:catView.cam.pitch}; catCv.setPointerCapture(e.pointerId); });
+  const lift = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; };
+  catCv.addEventListener('pointerup', lift); catCv.addEventListener('pointercancel', lift);
+  catCv.addEventListener('pointermove', e => {
+    if (pts.has(e.pointerId)) pts.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    // two fingers: pinch to zoom
+    if (pinch && pts.size == 2){ catView.cam.dist = clamp(pinch.dist * pinch.d / Math.max(20, gap()), 600, 20000); catView.render(); return; }
+    if (!drag) return;
     catView.cam.yaw = drag.yaw - (e.clientX - drag.x) * .008;
     catView.cam.pitch = clamp(drag.pitch + (e.clientY - drag.y) * .006, -0.2, 1.5); catView.render(); });
   catCv.addEventListener('pointerup', () => drag = null);
@@ -390,9 +399,9 @@ function renderPalSize(){
   if (!t || !UNITS[t]){ box.innerHTML = '<p class="hint" style="margin:0">Tap a unit above to set its size, then drag it onto the plan or the 3D view.</p>'; return; }
   box.innerHTML = `<b>${esc(UNITS[t].label)}</b>${sizeControls(t, catSize(t), 'pal')}
     <div class="btns" style="margin-top:10px"><button class="btn small" id="palAdd" type="button">+ Put in the room</button></div>
-    <p class="hint">Or drag the tile onto the plan / 3D.</p>`;
+    <p class="hint">Or drag the tile onto the plan / 3D${narrow() ? ' (drag it to the right, out of this panel)' : ''}.</p>`;
   bindSize(box, 'pal', () => catSize(t), (f, v) => { st.cat.sz[t] = Object.assign(catSize(t), {[f]:v}); save(); renderPalette(); renderCat(); });
-  $('palAdd').onclick = () => addUnit(t);
+  $('palAdd').onclick = () => { if (narrow()) closeDrawer(); addUnit(t); };
 }
 let palDrag = null;
 function bindPaletteTile(b){
@@ -408,7 +417,7 @@ window.addEventListener('pointermove', e => {
     const p = palDrag; if (!p || p.id != e.pointerId) return; const t = p.t;
     if (!p.on){
       if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < 10) return;
-      p.on = true; closeMenu();
+      p.on = true; closeMenu(); if (narrow()) closeDrawer();      // the room shows under the finger
       p.ghost = document.createElement('div'); p.ghost.className = 'dragGhost'; p.ghost.textContent = UNITS[t].label;
       document.body.appendChild(p.ghost);
     }
@@ -425,7 +434,8 @@ window.addEventListener('pointermove', e => {
   const end = e => {
     const p = palDrag; if (!p || p.id != e.pointerId) return; palDrag = null; const t = p.t;
     if (p.ghost) p.ghost.remove();
-    if (!p.on){ st.pal = st.pal == t ? null : t; save(); renderPalette(); return; }   // a tap picks the unit
+    if (!p.on){ st.pal = st.pal == t ? null : t; save(); renderPalette();             // a tap picks the unit
+      if (st.pal && narrow()) $('palSize').scrollIntoView({behavior:'smooth', block:'center'}); return; }
     if (p.u){ st.sel = p.u.id; st.pal = t; save(); redrawRoom(true); toast(`${UNITS[t].label} ${p.u.W} added`); }
     else redrawRoom(true);
   };
@@ -445,6 +455,14 @@ function dropSpot(e){
   return null;
 }
 const inRoom = (x, z) => (x > -300 && z > -300 && x < st.room.L + 300 && z < st.room.W + 300) ? [x, z] : null;
+/* ---------- phones / tablets: the side panel of the room planner slides out ---------- */
+const narrow = () => matchMedia('(max-width:1000px)').matches;
+function openDrawer(){ document.body.classList.add('drawer'); closeMenu(); }
+function closeDrawer(){ document.body.classList.remove('drawer'); }
+$('drawerBtn').onclick = () => document.body.classList.contains('drawer') ? closeDrawer() : openDrawer();
+$('drawerX').onclick = closeDrawer;
+$('drawerBg').onclick = closeDrawer;
+
 /* ---------- unit menu: tap a unit in the plan or in 3D and its menu opens next to it
    (like the kitchen planners: quick actions on top, then the unit's options in tabs) ---------- */
 const menu = {open:false, x:0, y:0, step:10};
@@ -534,7 +552,7 @@ function renderList(bad){
   $('uList').innerHTML = U.length ? U.map(u => `<button data-id="${u.id}" aria-pressed="${u.id == st.sel}" class="${bad.has(u.id) ? 'bad' : ''}"><span>${esc(UNITS[u.t].label)}</span><span>${u.W}${u.W2 ? '/' + u.W2 : ''} × ${u.H}</span></button>`).join('')
     : '<p class="hint" style="margin:0">No units yet.</p>';
   if (U.length) $('uList').insertAdjacentHTML('beforeend', '<p class="hint">Tap a unit in the plan or in 3D: its menu opens next to it.</p>');
-  $('uList').querySelectorAll('button').forEach(b => b.onclick = () => { st.sel = +b.dataset.id; save(); redrawRoom(); const p = unitScreenPt(byId(st.sel)); openMenu(p[0], p[1]); });
+  $('uList').querySelectorAll('button').forEach(b => b.onclick = () => { st.sel = +b.dataset.id; save(); redrawRoom(); if (narrow()) closeDrawer(); const p = unitScreenPt(byId(st.sel)); openMenu(p[0], p[1]); });
   if (bad.size) $('uList').insertAdjacentHTML('beforeend', `<p class="warn">Red: units that overlap or do not fit in the room (walls or ceiling).</p>`);
 }
 function bindRoomInputs(){
@@ -578,7 +596,7 @@ function applyVM(){
 /* ---------- plan view (SVG, from above) ---------- */
 function renderPlan(bad){
   const R = st.room, pad = 380, C = GU.COLORS, s = S();
-  let h = `<svg viewBox="${-pad} ${-pad} ${R.L + 2*pad} ${R.W + 2*pad}" xmlns="http://www.w3.org/2000/svg" font-family="Inter,sans-serif" id="planSvg">`;
+  let h = `<svg viewBox="${planBox().join(' ')}" xmlns="http://www.w3.org/2000/svg" font-family="Inter,sans-serif" id="planSvg">`;
   h += `<rect x="-100" y="-100" width="${R.L + 200}" height="${R.W + 200}" fill="#4a4a46"/><rect x="0" y="0" width="${R.L}" height="${R.W}" fill="#fff"/><rect x="0" y="0" width="${R.L}" height="${R.W}" fill="${C.floor[s.floor][1]}" opacity=".3"/>`;
   for (let x = 500; x < R.L; x += 500) h += `<path d="M${x} 0V${R.W}" stroke="#0000000f" stroke-width="3"/>`;
   for (let z = 500; z < R.W; z += 500) h += `<path d="M0 ${z}H${R.L}" stroke="#0000000f" stroke-width="3"/>`;
@@ -587,7 +605,7 @@ function renderPlan(bad){
   const order = [...units()].sort((a, b) => up(a) - up(b));
   order.forEach(u => {
     const d = UNITS[u.t], wall = up(u), sel = u.id == st.sel, red = bad.has(u.id);
-    const fill = wall ? 'none' : d.layer == 'floor' ? '#c9ccce' : (d.layer == 'tall' ? '#cfd5cc' : '#e7e2d6');
+    const fill = wall ? '#2e3d52' : d.layer == 'floor' ? '#c9ccce' : (d.layer == 'tall' ? '#cfd5cc' : '#e7e2d6');
     const stroke = red ? '#c0392b' : sel ? '#cc9575' : (wall ? '#2e3d52' : '#1b241f');
     h += `<g data-id="${u.id}" style="cursor:move">`;
     GU.footprint(u).forEach(p => h += `<rect x="${p.x0}" y="${p.z0}" width="${p.x1-p.x0}" height="${p.z1-p.z0}" fill="${fill}" fill-opacity="${wall ? 0 : 1}" stroke="${stroke}" stroke-width="${sel ? 14 : 6}" ${wall ? 'stroke-dasharray="40 24"' : ''}/>`);
@@ -619,28 +637,77 @@ function renderPlan(bad){
     if (b.x0 > 5) h += `<path d="M0 ${(b.z0+b.z1)/2}H${b.x0}" stroke="#9c6446" stroke-width="5" stroke-dasharray="20 14"/><text x="${b.x0/2}" y="${(b.z0+b.z1)/2 - 20}" text-anchor="middle" font-size="80" fill="#9c6446">${Math.round(b.x0)}</text>`;
     if (R.L - b.x1 > 5) h += `<path d="M${b.x1} ${(b.z0+b.z1)/2}H${R.L}" stroke="#9c6446" stroke-width="5" stroke-dasharray="20 14"/><text x="${(b.x1+R.L)/2}" y="${(b.z0+b.z1)/2 - 20}" text-anchor="middle" font-size="80" fill="#9c6446">${Math.round(R.L - b.x1)}</text>`;
   }
-  $('plan').innerHTML = h + '</svg>';
+  $('plan').innerHTML = h + '</svg>' + `<button type="button" class="btn ghost small planFit" id="planFit" ${pz.k == 1 ? 'hidden' : ''}>Fit room</button>`;
 }
 // plan drag
 let pd = null;
+/* plan zoom: k = 1 shows the whole room; two fingers (or the wheel) zoom, a finger on empty space pans */
+const pz = {k:1, cx:null, cy:null};
+function planBox(){
+  const R = st.room, pad = 380, W = R.L + 2*pad, H = R.W + 2*pad;
+  if (pz.k <= 1.001){ pz.k = 1; pz.cx = pz.cy = null; return [-pad, -pad, W, H]; }
+  const w = W / pz.k, h = H / pz.k;
+  pz.cx = clamp(pz.cx ?? R.L/2, -pad + w/2, R.L + pad - w/2); pz.cy = clamp(pz.cy ?? R.W/2, -pad + h/2, R.W + pad - h/2);
+  return [pz.cx - w/2, pz.cy - h/2, w, h];
+}
+function applyPlanBox(){ const svg = $('planSvg'); if (svg) svg.setAttribute('viewBox', planBox().join(' ')); $('planFit').hidden = pz.k == 1; }
+/* zoom about a screen point, keeping the room point under it in place */
+function zoomPlanAt(k, sx, sy){
+  const svg = $('planSvg'); if (!svg) return;
+  const a = svgPt(svg, {clientX:sx, clientY:sy});
+  if (pz.cx == null){ pz.cx = st.room.L/2; pz.cy = st.room.W/2; }
+  pz.k = clamp(k, 1, 10); applyPlanBox();
+  if (pz.k > 1){ const b = svgPt(svg, {clientX:sx, clientY:sy}); pz.cx += a.x - b.x; pz.cy += a.y - b.y; applyPlanBox(); }
+}
+const ppts = new Map(); let ppinch = null, ppan = null;
 $('plan').addEventListener('pointerdown', e => {
-  const g = e.target.closest('g[data-id]'), svg = $('planSvg'); if (!svg) return;
-  if (!g){ st.sel = null; closeMenu(); redrawRoom(); return; }
+  ppts.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if (ppts.size == 2){
+    // second finger: stop moving the unit, pinch instead
+    if (pd){ if (pd.moved) save(); pd = null; redrawRoom(true); }
+    ppan = null; const [a, b] = [...ppts.values()];
+    ppinch = {d:Math.hypot(a.x - b.x, a.y - b.y), k:pz.k};
+  }
+}, true);
+$('plan').addEventListener('pointermove', e => {
+  if (!ppts.has(e.pointerId)) return; ppts.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if (ppinch && ppts.size == 2){
+    e.stopImmediatePropagation(); const [a, b] = [...ppts.values()];
+    zoomPlanAt(ppinch.k * Math.hypot(a.x - b.x, a.y - b.y) / Math.max(20, ppinch.d), (a.x + b.x)/2, (a.y + b.y)/2);
+  }
+}, true);
+const plift = e => { ppts.delete(e.pointerId); if (ppts.size < 2) ppinch = null; };
+$('plan').addEventListener('pointerup', plift, true); $('plan').addEventListener('pointercancel', plift, true);
+$('plan').addEventListener('pointerdown', e => {
+  const g = e.target.closest('g[data-id]'), svg = $('planSvg'); if (!svg || ppinch) return;
+  if (e.target.closest('#planFit')) return;
+  if (!g){ ppan = {sx:e.clientX, sy:e.clientY, x:e.clientX, y:e.clientY, moved:false}; try { $('plan').setPointerCapture(e.pointerId); } catch(_){} return; }
   const u = byId(+g.dataset.id), again = st.sel == u.id; st.sel = u.id;
   const p = svgPt(svg, e), b = bboxOf(u);
-  pd = {u, ox:p.x - b.x0, oz:p.y - b.z0, sx:e.clientX, sy:e.clientY, moved:false}; $('plan').setPointerCapture(e.pointerId);
+  pd = {u, ox:p.x - b.x0, oz:p.y - b.z0, sx:e.clientX, sy:e.clientY, moved:false}; try { $('plan').setPointerCapture(e.pointerId); } catch(_){}
   if (!again){ closeMenu(); redrawRoom(); }
 });
 $('plan').addEventListener('pointermove', e => {
+  if (ppinch) return;
+  if (ppan){
+    if (!ppan.moved && Math.hypot(e.clientX - ppan.sx, e.clientY - ppan.sy) < 6) return; ppan.moved = true;
+    if (pz.k > 1){ const svg = $('planSvg'), r = svg.getBoundingClientRect(), vb = planBox(), s = Math.max(vb[2] / r.width, vb[3] / r.height);
+      pz.cx -= (e.clientX - ppan.x) * s; pz.cy -= (e.clientY - ppan.y) * s; applyPlanBox(); }
+    ppan.x = e.clientX; ppan.y = e.clientY; return;
+  }
   if (!pd) return;
   // a small wobble of the finger is still a tap: the unit only moves after 6 px
   if (!pd.moved){ if (Math.hypot(e.clientX - pd.sx, e.clientY - pd.sy) < 6) return; pd.moved = true; closeMenu(); }
   const p = svgPt($('planSvg'), e);
   moveTo(pd.u, Math.round(p.x - pd.ox), Math.round(p.y - pd.oz), true); redrawRoom(true, true);
 });
-$('plan').addEventListener('pointerup', e => { if (!pd) return; const tap = !pd.moved; pd = null;
+$('plan').addEventListener('pointerup', e => {
+  if (ppan){ const tap = !ppan.moved; ppan = null; if (tap && st.sel != null){ st.sel = null; closeMenu(); redrawRoom(); } return; }   // a tap on empty space
+  if (!pd) return; const tap = !pd.moved; pd = null;
   if (tap) openMenu(e.clientX, e.clientY); else { save(); redrawRoom(true); } });
-$('plan').addEventListener('pointercancel', () => { if (pd){ pd = null; save(); redrawRoom(true); } });
+$('plan').addEventListener('pointercancel', () => { ppan = null; if (pd){ pd = null; save(); redrawRoom(true); } });
+$('plan').addEventListener('click', e => { if (e.target.closest('#planFit')){ pz.k = 1; applyPlanBox(); } });
+$('plan').addEventListener('wheel', e => { e.preventDefault(); zoomPlanAt(pz.k * Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); }, {passive:false});
 function svgPt(svg, e){ const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(svg.getScreenCTM().inverse()); }
 
 /* ---------- 3D ---------- */
@@ -655,7 +722,11 @@ function ensureView(){
 function fitCam(reset){
   if (!view) return; const R = st.room;
   view.cam.target = [R.L/2, 900, R.W/2];
-  if (reset) view.cam.dist = Math.max(R.L, R.W) * 1.55 + 1500;
+  if (reset){
+    // a tall narrow screen (phone upright) needs the camera further back to see the whole room
+    const cv = $('cv'), asp = cv.clientWidth && cv.clientHeight ? cv.clientWidth / cv.clientHeight : 1.6;
+    view.cam.dist = (Math.max(R.L, R.W) * 1.55 + 1500) * clamp(1.25 / asp, 1, 2.2);
+  }
   dirty = true;
 }
 function build3D(){
@@ -747,7 +818,7 @@ function bind3D(){
 document.addEventListener('keydown', e => {
   if (st.tab != 'room' || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   if (e.key == 'o' || e.key == 'O'){ toggleOpen(); return; }
-  if (e.key == 'Escape' && menu.open){ closeMenu(); return; }
+  if (e.key == 'Escape'){ if (menu.open) closeMenu(); closeDrawer(); return; }
   const u = byId(st.sel); if (!u) return;
   if (e.key == 'r' || e.key == 'R'){ rotate(u); save(); redrawRoom(true); }
   if (e.key == 'Delete' || e.key == 'Backspace'){ e.preventDefault(); removeSel(); }
