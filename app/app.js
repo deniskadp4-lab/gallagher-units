@@ -30,17 +30,20 @@ function catSize(t){
   if (d.oven){ o.oven = s.oven; o.ovenKind = s.ovenKind; }
   if (d.doorSel) o.doors = s.doors;
   if (d.dl) o.dl = s.dl;
-  if (d.L){ o.gut = s.gut ?? 'wood'; o.over = s.over ?? 'A'; o.hinge = s.hinge ?? 180; }
+  if (d.L){ o.gut = s.gut ?? 'wood'; o.over = s.over ?? 'A'; o.hinge = s.hinge ?? 180; o.dir = s.dir ?? 'unit'; o.DA = s.DA; o.DB = s.DB; }
   if (d.nd){ o.nd = s.nd; o.gl = s.gl ?? d.gl[2]; }
   return fixSize(o);
 }
 /* keep sizes inside the rules: fixed heights only from the list, fixed depth, widths in range */
 function fixSize(u){
   const d = UNITS[u.t];
-  u.W = clamp(u.W, d.w[0], d.w[1]); if (d.w2 && u.W2 != null) u.W2 = clamp(u.W2, d.w2[0], d.w2[1]);
+  if (!(d.L && u.dir == 'door')){ u.W = clamp(u.W, d.w[0], d.w[1]); if (d.w2 && u.W2 != null) u.W2 = clamp(u.W2, d.w2[0], d.w2[1]); }
   if (d.hFixed && !d.hStd.includes(u.H)) u.H = d.h[2];
   if (d.dFixed) u.D = d.d[2];
-  if (d.L){ u.gut ??= 'wood'; u.over ??= 'A'; u.hinge ??= 180; }
+  if (d.L){ u.gut ??= 'wood'; u.over ??= 'A'; u.hinge ??= 180; u.dir ??= 'unit';
+    // Corner Unit Calculator, "Start from door size": the doors stay, the unit follows (not clamped: a warning shows instead)
+    if (u.dir == 'door' && u.DA != null && u.DB != null){ const r1 = x => Math.round(x*10)/10; u.W = r1(GU.cornerLeg(u, 'A', u.DA)); u.W2 = r1(GU.cornerLeg(u, 'B', u.DB)); }
+  }
   return u;
 }
 /* the line the wall units finish on: the top of the tall units (same height as in Oven tall units) */
@@ -157,18 +160,24 @@ function sizeControls(t, sz, scope){
       `<div><label class="f" for="${scope}H">Other height (${d.h[0]}–${d.h[1]})</label><input type="number" id="${scope}H" data-${scope}="H" min="${d.h[0]}" max="${d.h[1]}" step="1" value="${sz.H}"></div>`}
     ${d.dFixed ? '' : `<div><label class="f" for="${scope}D">Depth (${d.d[0]}–${d.d[1]})</label><input type="number" id="${scope}D" data-${scope}="D" min="${d.d[0]}" max="${d.d[1]}" step="1" value="${sz.D}"></div>`}</div>
     ${d.dFixed ? '' : `<div class="chips" style="margin-top:5px"><span class="hint" style="margin:0 4px 0 0">Standard depth:</span>${chips('D', [d.d[2]], sz.D)}</div>`}`;
-  if (d.w[0] == d.w[1]) h += `<p class="hint">Width ${d.w[0]} mm (fixed).</p>`;
+  const doorMode = d.L && sz.dir == 'door';
+  if (d.L) h += `<label class="f">Start from</label><div class="chips">${[['unit','Unit size'],['door','Door size']].map(([x, l]) => `<button class="chip" data-${scope}="dir" data-v="${x}" aria-pressed="${sz.dir == x}">${l}</button>`).join('')}</div>`;
+  if (doorMode) { /* in door mode the unit widths follow the doors */ }
+  else if (d.w[0] == d.w[1]) h += `<p class="hint">Width ${d.w[0]} mm (fixed).</p>`;
   else h += `
     <label class="f" for="${scope}W">Width (${d.w[0]}–${d.w[1]})</label><input type="number" id="${scope}W" data-${scope}="W" min="${d.w[0]}" max="${d.w[1]}" step="1" value="${sz.W}">
     <div class="chips" style="margin-top:5px">${chips('W', quickW, sz.W)}</div>`;
-  if (d.w2) h += `<label class="f" for="${scope}W2">${esc(d.w2Label)} (${d.w2[0]}–${d.w2[1]})</label><input type="number" id="${scope}W2" data-${scope}="W2" min="${d.w2[0]}" max="${d.w2[1]}" step="1" value="${sz.W2}">`;
+  if (d.w2 && !doorMode) h += `<label class="f" for="${scope}W2">${esc(d.w2Label)} (${d.w2[0]}–${d.w2[1]})</label><input type="number" id="${scope}W2" data-${scope}="W2" min="${d.w2[0]}" max="${d.w2[1]}" step="1" value="${sz.W2}">`;
   if (d.L){
     // Gallagher Corner Unit Calculator: door sizes from the legs, the gutter and the door on top; type a door and the unit follows
-    const c = GU.cornerCalc(sz), lo = (leg, r) => r.map(v => Math.round(v - GU.cornerLeg(sz, leg, 0)));
-    const a = lo('A', d.w), b = lo('B', d.w2), opt = (field, list, v) => list.map(([x, l]) => `<button class="chip" data-${scope}="${field}" data-v="${x}" aria-pressed="${x == v}">${l}</button>`).join('');
-    h += `<div class="row"><div><label class="f" for="${scope}dA">Door A, first leg (${a[0]}–${a[1]})</label><input type="number" id="${scope}dA" data-${scope}="dA" min="${a[0]}" max="${a[1]}" step="0.5" value="${c.DA}"></div>
-      <div><label class="f" for="${scope}dB">Door B, second leg (${b[0]}–${b[1]})</label><input type="number" id="${scope}dB" data-${scope}="dB" min="${b[0]}" max="${b[1]}" step="0.5" value="${c.DB}"></div></div>
-      <p class="hint">Doors ${c.DA} + ${c.DB} × ${c.Dh} high. Type a door and the unit follows.</p>
+    const c = GU.cornerCalc(sz), opt = (field, list, v) => list.map(([x, l]) => `<button class="chip" data-${scope}="${field}" data-v="${x}" aria-pressed="${x == v}">${l}</button>`).join('');
+    const out = sz.W < d.w[0] || sz.W > d.w[1] || sz.W2 < d.w2[0] || sz.W2 > d.w2[1];
+    if (doorMode) h += `<div class="row"><div><label class="f" for="${scope}dA">Door A width</label><input type="number" id="${scope}dA" data-${scope}="dA" step="0.5" value="${c.DA}"></div>
+      <div><label class="f" for="${scope}dB">Door B width</label><input type="number" id="${scope}dB" data-${scope}="dB" step="0.5" value="${c.DB}"></div></div>
+      <p class="hint">Door height ${c.Dh} (unit height − 2 top − 2 bottom). <b>Unit A × B = ${sz.W} × ${sz.W2}</b> — it follows the doors.</p>
+      ${out ? `<p class="warn">Unit ${sz.W} × ${sz.W2} is outside the usual ${d.w[0]}–${d.w[1]}.</p>` : ''}`;
+    else h += `<p class="hint"><b>Doors ${c.DA} + ${c.DB} × ${c.Dh}</b> — they follow the unit size.</p>`;
+    h += `
       <label class="f">Gutter</label><div class="chips">${opt('gut', [['none','No gutter'],['wood','Wood (door material)']], sz.gut)}</div>
       <label class="f">Which door is on top</label><div class="chips">${opt('over', [['A','Door A on top'],['B','Door B on top']], sz.over)}</div>
       <label class="f">Hinges (opening angle)</label><div class="chips">${opt('hinge', [[110,'110° standard'],[155,'155°'],[180,'180° (crocodile)']], sz.hinge)}</div>`;
@@ -209,8 +218,9 @@ function bindSize(root, scope, get, set){
     if (f == 'doors'){ el.onchange = () => set('doors', el.value); return; }
     if (f == 'dl'){ el.onclick = () => set('dl', el.dataset.v); return; }
     if (f == 'ovenKind'){ el.onchange = () => { const g = get(), o = OVEN_UNITS.find(x => x.H == g.H && GU.ovenKind(x) == el.value); set('ovenKind', el.value); if (o) set('oven', o.id); }; return; }
-    if (f == 'dA' || f == 'dB'){ el.onchange = () => { const g = get(), d = UNITS[g.t], k = f == 'dA' ? 'W' : 'W2', r = k == 'W' ? d.w : d.w2;
-      set(k, Math.round(clamp(GU.cornerLeg(g, f == 'dA' ? 'A' : 'B', +el.value || 0), r[0], r[1]))); }; return; }
+    if (f == 'dA' || f == 'dB'){ el.onchange = () => { const v = Math.round((+el.value || 0) * 2) / 2; if (v > 50) set(f == 'dA' ? 'DA' : 'DB', v); }; return; }
+    if (f == 'dir'){ el.onclick = () => { const g = get(), v = el.dataset.v; if (v == g.dir) return;
+      if (v == 'door'){ const c = GU.cornerCalc(g); set('DA', c.DA); set('DB', c.DB); } set('dir', v); }; return; }
     if (f == 'gut' || f == 'over'){ el.onclick = () => set(f, el.dataset.v); return; }
     if (f == 'hinge'){ el.onclick = () => set(f, +el.dataset.v); return; }
     const apply = v => { const d = UNITS[get().t], r = f == 'W2' ? d.w2 : d[f] || d[f.toLowerCase()]; v = Math.round(clamp(v === '' || isNaN(+v) ? r[2] : +v, r[0], r[1])); set(f, v); };
@@ -525,7 +535,7 @@ function renderSel(){
   box.hidden = false;
   box.querySelector('.um-body').scrollTop = keep;
   bindSize(box, 'sel', () => u, (f, v) => {
-    const b0 = bboxOf(u); u[f] = v; moveTo(u, b0.x0, b0.z0, false); save(); redrawRoom(true);
+    const b0 = bboxOf(u); u[f] = v; fixSize(u); moveTo(u, b0.x0, b0.z0, false); save(); redrawRoom(true);
   });
   const us = box.querySelector('[data-ufin]');
   if (us) us.onchange = e => { if (e.target.value) u.style = e.target.value; else delete u.style;
