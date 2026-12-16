@@ -408,7 +408,7 @@ window.addEventListener('pointermove', e => {
     const p = palDrag; if (!p || p.id != e.pointerId) return; const t = p.t;
     if (!p.on){
       if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < 10) return;
-      p.on = true;
+      p.on = true; closeMenu();
       p.ghost = document.createElement('div'); p.ghost.className = 'dragGhost'; p.ghost.textContent = UNITS[t].label;
       document.body.appendChild(p.ghost);
     }
@@ -445,18 +445,57 @@ function dropSpot(e){
   return null;
 }
 const inRoom = (x, z) => (x > -300 && z > -300 && x < st.room.L + 300 && z < st.room.W + 300) ? [x, z] : null;
+/* ---------- unit menu: tap a unit in the plan or in 3D and its menu opens next to it
+   (like the kitchen planners: quick actions on top, then the unit's options in tabs) ---------- */
+const menu = {open:false, x:0, y:0, step:10};
+function openMenu(cx, cy){ menu.open = true; menu.x = cx; menu.y = cy; renderSel(); }
+function closeMenu(){ menu.open = false; $('umenu').hidden = true; }
+/* screen point of a unit: its middle in the plan, else the middle of the views */
+function unitScreenPt(u){
+  const svg = $('planSvg'), V = $('views').getBoundingClientRect();
+  if (svg && st.vm != 'only3d' && svg.getBoundingClientRect().width > 0){
+    const b = bboxOf(u), p = svg.createSVGPoint(); p.x = (b.x0 + b.x1)/2; p.y = (b.z0 + b.z1)/2;
+    const q = p.matrixTransform(svg.getScreenCTM()); return [q.x, q.y];
+  }
+  return [V.left + V.width/2, V.top + 80];
+}
+function placeMenu(){
+  const m = $('umenu'), V = $('views').getBoundingClientRect();
+  m.style.maxHeight = Math.max(200, V.height - 16) + 'px';
+  const w = m.offsetWidth, h = m.offsetHeight;
+  let l = menu.x - V.left + 28; if (l + w > V.width - 8) l = menu.x - V.left - w - 28;
+  l = clamp(l, 8, Math.max(8, V.width - w - 8));
+  const t = clamp(menu.y - V.top - 70, 8, Math.max(8, V.height - h - 8));
+  m.style.left = l + 'px'; m.style.top = t + 'px';
+}
+const MENU_TABS = [['size','Size & fronts'], ['door','Door'], ['pos','Position']];
 function renderSel(){
-  const u = byId(st.sel), box = $('selBody');
-  if (!u){ box.innerHTML = '<p class="hint" style="margin:0">Click a unit in the plan or in 3D.</p>'; return; }
-  const d = UNITS[u.t], b = bboxOf(u);
-  box.innerHTML = `<b>${esc(d.label)}</b>${sizeControls(u.t, u, 'sel')}
-    ${d.layer == 'wall' ? `<label class="f" for="selY">Bottom of unit from floor</label><input type="number" id="selY" min="0" max="3000" step="10" value="${u.elev}">
-      ${u.ey != null ? `<p class="hint">Moved by hand. <button class="btn ghost small" id="selLine" type="button">Back to the top line</button></p>` : `<p class="hint">Top on the wall-units line (${u.elev + u.H}).</p>`}` : ''}
-    <div class="row"><div><label class="f" for="selX">From left wall</label><input type="number" id="selX" step="1" value="${Math.round(b.x0)}"></div>
-    <div><label class="f" for="selZ">From back wall</label><input type="number" id="selZ" step="1" value="${Math.round(b.z0)}"></div></div>
-    ${u.t == 'amFridge' ? `<div class="btns" style="margin-top:10px"><button class="btn small" id="selTop" type="button">+ Top box above</button></div>` : ''}
-    ${selDoorHTML(u)}
-    <div class="btns" style="margin-top:10px"><button class="btn ghost small" id="selRot">Rotate ⟳ (R)</button><button class="btn ghost small" id="selDup">Duplicate</button><button class="btn danger small" id="selDel">Delete</button></div>`;
+  const u = byId(st.sel), box = $('umenu');
+  if (!u || !menu.open){ box.hidden = true; return; }
+  const d = UNITS[u.t], b = bboxOf(u), tab = MENU_TABS.some(x => x[0] == st.menuTab) ? st.menuTab : 'size';
+  const body = box.querySelector('.um-body'), keep = body ? body.scrollTop : 0;
+  let inner = '';
+  if (tab == 'size') inner = sizeControls(u.t, u, 'sel') +
+    (u.t == 'amFridge' ? `<div class="btns" style="margin-top:10px"><button class="btn small" id="selTop" type="button">+ Top box above</button></div>` : '');
+  else if (tab == 'door') inner = selDoorHTML(u);
+  else {
+    const arrow = (dx, dz, t, l) => `<button type="button" data-nudge="${dx},${dz}" aria-label="${l}">${t}</button>`;
+    inner = `<div class="row"><div><label class="f" for="selX">From left wall</label><input type="number" id="selX" step="1" value="${Math.round(b.x0)}"></div>
+      <div><label class="f" for="selZ">From back wall</label><input type="number" id="selZ" step="1" value="${Math.round(b.z0)}"></div></div>
+      <label class="f">Move by</label><div class="chips">${[10, 50, 100].map(s => `<button class="chip" data-step="${s}" aria-pressed="${menu.step == s}">${s} mm</button>`).join('')}</div>
+      <div class="pad">${arrow(0,-1,'↑','Move to the back wall')}${arrow(-1,0,'←','Move left')}${arrow(1,0,'→','Move right')}${arrow(0,1,'↓','Move away from the back wall')}</div>
+      ${d.layer == 'wall' ? `<label class="f" for="selY">Bottom of unit from floor</label><input type="number" id="selY" min="0" max="3000" step="10" value="${u.elev}">
+        ${u.ey != null ? `<p class="hint">Moved by hand. <button class="btn ghost small" id="selLine" type="button">Back to the top line</button></p>` : `<p class="hint">Top on the wall-units line (${u.elev + u.H}).</p>`}` : ''}
+      <p class="hint">Or drag the unit in the plan or in 3D. It snaps to the walls and the units next to it.</p>`;
+  }
+  box.innerHTML = `<div class="um-head"><div><b>${esc(d.label)}</b><span>${u.W}${u.W2 ? '/' + u.W2 : ''} × ${u.H} × ${u.D}</span></div>
+      <button type="button" class="um-x" id="umClose" aria-label="Close the menu">×</button></div>
+    <div class="um-acts"><button type="button" id="selRot"><i>⟳</i>Rotate</button><button type="button" id="selDup"><i>⧉</i>Copy</button>
+      <button type="button" id="selDel" class="del"><i>✕</i>Delete</button></div>
+    <div class="um-tabs" role="tablist">${MENU_TABS.map(([k, l]) => `<button type="button" role="tab" data-mtab="${k}" aria-selected="${k == tab}">${l}</button>`).join('')}</div>
+    <div class="um-body">${inner}</div>`;
+  box.hidden = false;
+  box.querySelector('.um-body').scrollTop = keep;
   bindSize(box, 'sel', () => u, (f, v) => {
     const b0 = bboxOf(u); u[f] = v; moveTo(u, b0.x0, b0.z0, false); save(); redrawRoom(true);
   });
@@ -466,15 +505,22 @@ function renderSel(){
     if (u.door && !ok.includes(u.door)) u.door = ok[0];
     if (!u.door && !ok.includes(GU.finishOf(u, S()).door)) u.door = ok[0];
     save(); redrawRoom(true); };
-  if ($('selY')) $('selY').onchange =e => { u.ey = Math.round(+e.target.value || 0); save(); redrawRoom(true); };
+  box.querySelectorAll('[data-mtab]').forEach(el => el.onclick = () => { st.menuTab = el.dataset.mtab; save(); box.querySelector('.um-body').scrollTop = 0; renderSel(); });
+  box.querySelectorAll('[data-step]').forEach(el => el.onclick = () => { menu.step = +el.dataset.step; renderSel(); });
+  box.querySelectorAll('[data-nudge]').forEach(el => el.onclick = () => { const [dx, dz] = el.dataset.nudge.split(',').map(Number);
+    u.x += dx * menu.step; u.z += dz * menu.step; save(); redrawRoom(true); });
+  if ($('selY')) $('selY').onchange = e => { u.ey = Math.round(+e.target.value || 0); save(); redrawRoom(true); };
   if ($('selTop')) $('selTop').onclick = () => topBoxOver(u);
   if ($('selLine')) $('selLine').onclick = () => { delete u.ey; save(); redrawRoom(true); };
-  $('selX').onchange = e => { const b0 = bboxOf(u); u.x += (+e.target.value || 0) - b0.x0; save(); redrawRoom(true); };
-  $('selZ').onchange = e => { const b0 = bboxOf(u); u.z += (+e.target.value || 0) - b0.z0; save(); redrawRoom(true); };
+  if ($('selX')) $('selX').onchange = e => { const b0 = bboxOf(u); u.x += (+e.target.value || 0) - b0.x0; save(); redrawRoom(true); };
+  if ($('selZ')) $('selZ').onchange = e => { const b0 = bboxOf(u); u.z += (+e.target.value || 0) - b0.z0; save(); redrawRoom(true); };
+  $('umClose').onclick = closeMenu;
   $('selRot').onclick = () => { rotate(u); save(); redrawRoom(true); };
-  $('selDup').onclick = () => { const b0 = bboxOf(u); const c = Object.assign({}, u, {id:st.seq++}); units().push(c); moveTo(c, b0.x1, b0.z0, false); st.sel = c.id; save(); redrawRoom(true); };
-  $('selDel').onclick = removeSel;
+  $('selDup').onclick = () => { const b0 = bboxOf(u); const c = Object.assign({}, u, {id:st.seq++}); units().push(c); moveTo(c, b0.x1, b0.z0, false); st.sel = c.id; save(); redrawRoom(true); toast('Copy added next to it'); };
+  $('selDel').onclick = () => { const n = d.label; removeSel(); toast(n + ' deleted'); };
+  placeMenu();
 }
+window.addEventListener('resize', () => { if (menu.open && !$('umenu').hidden) placeMenu(); });
 /* this unit's own door range / colour (empty = as its zone: base, wall or tall units) */
 function selDoorHTML(u){
   const zone = ({'':'base', W:'wall', T:'tall'})[GU.zoneOf(u)], fin = GU.finishOf(u, S()), C = GU.COLORS.door;
@@ -487,7 +533,8 @@ function renderList(bad){
   const U = units();
   $('uList').innerHTML = U.length ? U.map(u => `<button data-id="${u.id}" aria-pressed="${u.id == st.sel}" class="${bad.has(u.id) ? 'bad' : ''}"><span>${esc(UNITS[u.t].label)}</span><span>${u.W}${u.W2 ? '/' + u.W2 : ''} × ${u.H}</span></button>`).join('')
     : '<p class="hint" style="margin:0">No units yet.</p>';
-  $('uList').querySelectorAll('button').forEach(b => b.onclick = () => { st.sel = +b.dataset.id; save(); redrawRoom(); });
+  if (U.length) $('uList').insertAdjacentHTML('beforeend', '<p class="hint">Tap a unit in the plan or in 3D: its menu opens next to it.</p>');
+  $('uList').querySelectorAll('button').forEach(b => b.onclick = () => { st.sel = +b.dataset.id; save(); redrawRoom(); const p = unitScreenPt(byId(st.sel)); openMenu(p[0], p[1]); });
   if (bad.size) $('uList').insertAdjacentHTML('beforeend', `<p class="warn">Red: units that overlap or do not fit in the room (walls or ceiling).</p>`);
 }
 function bindRoomInputs(){
@@ -525,7 +572,7 @@ function topBoxOver(u){
 function applyVM(){
   $('views').className = 'views' + (st.vm == 'both' ? '' : ' ' + st.vm);
   document.querySelectorAll('#viewMode .chip').forEach(b => b.setAttribute('aria-pressed', b.dataset.vm == st.vm));
-  dirty = true;
+  dirty = true; if (menu.open) closeMenu();
 }
 
 /* ---------- plan view (SVG, from above) ---------- */
@@ -578,16 +625,22 @@ function renderPlan(bad){
 let pd = null;
 $('plan').addEventListener('pointerdown', e => {
   const g = e.target.closest('g[data-id]'), svg = $('planSvg'); if (!svg) return;
-  if (!g){ st.sel = null; redrawRoom(); return; }
-  const u = byId(+g.dataset.id); st.sel = u.id;
+  if (!g){ st.sel = null; closeMenu(); redrawRoom(); return; }
+  const u = byId(+g.dataset.id), again = st.sel == u.id; st.sel = u.id;
   const p = svgPt(svg, e), b = bboxOf(u);
-  pd = {u, ox:p.x - b.x0, oz:p.y - b.z0}; $('plan').setPointerCapture(e.pointerId); redrawRoom();
+  pd = {u, ox:p.x - b.x0, oz:p.y - b.z0, sx:e.clientX, sy:e.clientY, moved:false}; $('plan').setPointerCapture(e.pointerId);
+  if (!again){ closeMenu(); redrawRoom(); }
 });
 $('plan').addEventListener('pointermove', e => {
-  if (!pd) return; const p = svgPt($('planSvg'), e);
+  if (!pd) return;
+  // a small wobble of the finger is still a tap: the unit only moves after 6 px
+  if (!pd.moved){ if (Math.hypot(e.clientX - pd.sx, e.clientY - pd.sy) < 6) return; pd.moved = true; closeMenu(); }
+  const p = svgPt($('planSvg'), e);
   moveTo(pd.u, Math.round(p.x - pd.ox), Math.round(p.y - pd.oz), true); redrawRoom(true, true);
 });
-$('plan').addEventListener('pointerup', () => { if (pd){ pd = null; save(); redrawRoom(true); } });
+$('plan').addEventListener('pointerup', e => { if (!pd) return; const tap = !pd.moved; pd = null;
+  if (tap) openMenu(e.clientX, e.clientY); else { save(); redrawRoom(true); } });
+$('plan').addEventListener('pointercancel', () => { if (pd){ pd = null; save(); redrawRoom(true); } });
 function svgPt(svg, e){ const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(svg.getScreenCTM().inverse()); }
 
 /* ---------- 3D ---------- */
@@ -661,12 +714,14 @@ function bind3D(){
     const pan = e.button == 2 || e.shiftKey;
     const hit = !pan && pick3D(e);
     if (hit){
-      st.sel = hit.u.id; const b = bboxOf(hit.u);
-      drag = {k:'unit', u:hit.u, y:hit.p[1], ox:hit.p[0] - b.x0, oz:hit.p[2] - b.z0}; cv.style.cursor = 'grabbing'; redrawRoom();
-    } else drag = {k: pan ? 'pan' : 'orbit', x:e.clientX, y:e.clientY};
+      const again = st.sel == hit.u.id; st.sel = hit.u.id; const b = bboxOf(hit.u);
+      drag = {k:'unit', u:hit.u, y:hit.p[1], ox:hit.p[0] - b.x0, oz:hit.p[2] - b.z0, sx:e.clientX, sy:e.clientY}; cv.style.cursor = 'grabbing';
+      if (!again){ closeMenu(); redrawRoom(); }
+    } else drag = {k: pan ? 'pan' : 'orbit', x:e.clientX, y:e.clientY, sx:e.clientX, sy:e.clientY};
   });
   cv.addEventListener('pointermove', e => {
     if (!drag || pinch) return;
+    if (!drag.moved){ if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 6) return; drag.moved = true; if (drag.k == 'unit') closeMenu(); }
     if (drag.k == 'unit'){
       const p = GL3D.hitPlaneY(view.ray(e.clientX, e.clientY), drag.y); if (!p) return;
       moveTo(drag.u, Math.round(p[0] - drag.ox), Math.round(p[2] - drag.oz), true); redrawRoom(true, true); return;
@@ -678,7 +733,13 @@ function bind3D(){
       c.target[0] -= (dx * cy) * k; c.target[2] -= (-dx * sy) * k; c.target[1] = clamp(c.target[1] + dy * k, 0, st.room.H); }
     dirty = true;
   });
-  const up = () => { if (drag && drag.k == 'unit'){ save(); redrawRoom(true); } drag = null; cv.style.cursor = ''; };
+  const up = e => {
+    const d = drag; drag = null; cv.style.cursor = '';
+    if (!d) return;
+    const tap = !d.moved && e.type == 'pointerup';
+    if (d.k == 'unit'){ if (tap) openMenu(e.clientX, e.clientY); else { save(); redrawRoom(true); } }
+    else if (tap && d.k == 'orbit' && st.sel != null){ st.sel = null; closeMenu(); redrawRoom(); }   // a tap on empty space
+  };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('wheel', e => { e.preventDefault(); view.cam.dist = clamp(view.cam.dist * Math.exp(e.deltaY * 0.0012), 800, 40000); dirty = true; }, {passive:false});
   window.addEventListener('resize', () => dirty = true);
@@ -686,6 +747,7 @@ function bind3D(){
 document.addEventListener('keydown', e => {
   if (st.tab != 'room' || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   if (e.key == 'o' || e.key == 'O'){ toggleOpen(); return; }
+  if (e.key == 'Escape' && menu.open){ closeMenu(); return; }
   const u = byId(st.sel); if (!u) return;
   if (e.key == 'r' || e.key == 'R'){ rotate(u); save(); redrawRoom(true); }
   if (e.key == 'Delete' || e.key == 'Backspace'){ e.preventDefault(); removeSel(); }
