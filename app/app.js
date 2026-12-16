@@ -319,15 +319,79 @@ function rotate(u){
 function removeSel(){ if (st.sel == null) return; st.units = units().filter(u => u.id != st.sel); st.sel = null; save(); redrawRoom(true); }
 
 /* ---------- room: side panels ---------- */
+/* Palette for touch screens: tap a unit to pick it (its sizes show below), then drag it
+   with a finger or the mouse onto the plan or the 3D view. Sizes are the same as in Units. */
 function renderPalette(){
   let h = '', g = '';
   Object.entries(UNITS).forEach(([k, d]) => {
     if (d.group != g){ g = d.group; h += `<h4>${esc(g)}</h4>`; }
-    const s = catSize(k); h += `<button data-add="${k}" title="${esc(d.label)} ${s.W} × ${s.H} × ${s.D}">${esc(d.label.replace(/ unit$/,''))} <span class="hint">${s.W}</span></button>`;
+    const s = catSize(k);
+    h += `<button data-add="${k}" aria-pressed="${st.pal == k}"><b>${esc(d.label.replace(/ unit$/,'').replace(/ \(on worktop\)/,''))}</b><span>${s.W}${s.W2 ? '/' + s.W2 : ''} × ${s.H}</span></button>`;
   });
   $('palette').innerHTML = h;
-  $('palette').querySelectorAll('button').forEach(b => b.onclick = () => addUnit(b.dataset.add));
+  $('palette').querySelectorAll('button').forEach(bindPaletteTile);
+  renderPalSize();
 }
+function renderPalSize(){
+  const t = st.pal, box = $('palSize');
+  if (!t || !UNITS[t]){ box.innerHTML = '<p class="hint" style="margin:0">Tap a unit above to set its size, then drag it onto the plan or the 3D view.</p>'; return; }
+  box.innerHTML = `<b>${esc(UNITS[t].label)}</b>${sizeControls(t, catSize(t), 'pal')}
+    <div class="btns" style="margin-top:10px"><button class="btn small" id="palAdd" type="button">+ Put in the room</button></div>
+    <p class="hint">Or drag the tile onto the plan / 3D.</p>`;
+  bindSize(box, 'pal', () => catSize(t), (f, v) => { st.cat.sz[t] = Object.assign(catSize(t), {[f]:v}); save(); renderPalette(); renderCat(); });
+  $('palAdd').onclick = () => addUnit(t);
+}
+let palDrag = null;
+function bindPaletteTile(b){
+  b.addEventListener('pointerdown', e => {
+    if (e.button > 0) return;
+    document.querySelectorAll('.dragGhost').forEach(g => g.remove());
+    palDrag = {t:b.dataset.add, x:e.clientX, y:e.clientY, id:e.pointerId, on:false, u:null, ghost:null};
+    try { b.releasePointerCapture(e.pointerId); } catch(_){}   // let the finger move over the plan / 3D
+  });
+}
+// the drag itself is followed on the whole window, so it keeps going whatever is under the finger
+window.addEventListener('pointermove', e => {
+    const p = palDrag; if (!p || p.id != e.pointerId) return; const t = p.t;
+    if (!p.on){
+      if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < 10) return;
+      p.on = true;
+      p.ghost = document.createElement('div'); p.ghost.className = 'dragGhost'; p.ghost.textContent = UNITS[t].label;
+      document.body.appendChild(p.ghost);
+    }
+    p.ghost.style.left = e.clientX + 'px'; p.ghost.style.top = e.clientY + 'px';
+    const spot = dropSpot(e);
+    p.ghost.classList.toggle('over', !!spot);
+    if (!spot){ if (p.u){ st.units = units().filter(o => o != p.u); p.u = null; redrawRoom(true, true); } return; }
+    if (!p.u){ p.u = prep(Object.assign({id:st.seq++, t, r:0, x:0, z:0}, catSize(t))); units().push(p.u); st.sel = p.u.id; }
+    const bb = bboxOf(p.u);
+    moveTo(p.u, Math.round(spot[0] - (bb.x1 - bb.x0)/2), Math.round(spot[1] - (bb.z1 - bb.z0)/2), true);
+    redrawRoom(true, true);
+});
+{
+  const end = e => {
+    const p = palDrag; if (!p || p.id != e.pointerId) return; palDrag = null; const t = p.t;
+    if (p.ghost) p.ghost.remove();
+    if (!p.on){ st.pal = st.pal == t ? null : t; save(); renderPalette(); return; }   // a tap picks the unit
+    if (p.u){ st.sel = p.u.id; st.pal = t; save(); redrawRoom(true); toast(`${UNITS[t].label} ${p.u.W} added`); }
+    else redrawRoom(true);
+  };
+  window.addEventListener('pointerup', end);
+  window.addEventListener('pointercancel', e => { const p = palDrag; if (!p || p.id != e.pointerId) return;
+    if (p.u) st.units = units().filter(o => o != p.u); if (p.ghost) p.ghost.remove(); palDrag = null; redrawRoom(true); });
+}
+/* where a dragged tile is: room point (x, z) under the finger on the plan or in 3D, or null */
+function dropSpot(e){
+  const el = document.elementFromPoint(e.clientX, e.clientY); if (!el) return null;
+  const svg = $('planSvg');
+  if (svg && svg.contains(el)){ const p = svgPt(svg, e); return inRoom(p.x, p.y); }
+  if (view && el == $('cv')){
+    const d = palDrag && UNITS[palDrag.t], y = d && d.layer == 'wall' ? 1500 : 0;
+    const p = GL3D.hitPlaneY(view.ray(e.clientX, e.clientY), y); return p ? inRoom(p[0], p[2]) : null;
+  }
+  return null;
+}
+const inRoom = (x, z) => (x > -300 && z > -300 && x < st.room.L + 300 && z < st.room.W + 300) ? [x, z] : null;
 function renderSel(){
   const u = byId(st.sel), box = $('selBody');
   if (!u){ box.innerHTML = '<p class="hint" style="margin:0">Click a unit in the plan or in 3D.</p>'; return; }
@@ -504,8 +568,26 @@ function pick3D(e){
 }
 function bind3D(){
   const cv = $('cv'); let drag = null;
+  // touch: two fingers = pinch to zoom and move together to pan
+  const pts = new Map(); let pinch = null;
+  const two = () => { const [a, b] = [...pts.values()]; return {d:Math.hypot(a.x - b.x, a.y - b.y), x:(a.x + b.x)/2, y:(a.y + b.y)/2}; };
+  cv.addEventListener('pointerdown', e => { pts.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    if (pts.size == 2){ if (drag && drag.k == 'unit'){ save(); redrawRoom(true); } drag = null; pinch = Object.assign(two(), {dist:view.cam.dist}); } }, true);
+  cv.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    if (pinch && pts.size == 2){
+      e.stopImmediatePropagation(); const n = two(), c = view.cam;
+      c.dist = clamp(pinch.dist * pinch.d / Math.max(20, n.d), 800, 40000);
+      const k = c.dist / 900, dx = n.x - pinch.x, dy = n.y - pinch.y, sy = Math.sin(c.yaw), cy = Math.cos(c.yaw);
+      c.target[0] -= dx * cy * k; c.target[2] -= -dx * sy * k; c.target[1] = clamp(c.target[1] + dy * k, 0, st.room.H);
+      pinch.x = n.x; pinch.y = n.y; dirty = true;
+    }
+  }, true);
+  const lift = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; };
+  cv.addEventListener('pointerup', lift, true); cv.addEventListener('pointercancel', lift, true);
   cv.addEventListener('contextmenu', e => e.preventDefault());
   cv.addEventListener('pointerdown', e => {
+    if (pinch) return;
     cv.setPointerCapture(e.pointerId);
     const pan = e.button == 2 || e.shiftKey;
     const hit = !pan && pick3D(e);
@@ -515,7 +597,7 @@ function bind3D(){
     } else drag = {k: pan ? 'pan' : 'orbit', x:e.clientX, y:e.clientY};
   });
   cv.addEventListener('pointermove', e => {
-    if (!drag) return;
+    if (!drag || pinch) return;
     if (drag.k == 'unit'){
       const p = GL3D.hitPlaneY(view.ray(e.clientX, e.clientY), drag.y); if (!p) return;
       moveTo(drag.u, Math.round(p[0] - drag.ox), Math.round(p[2] - drag.oz), true); redrawRoom(true, true); return;

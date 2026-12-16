@@ -1,8 +1,8 @@
-﻿/* Service worker: the app works offline and updates itself.
+/* Service worker: the app works offline and updates itself.
    RELEASE: change VERSION on every publish. The browser sees the new sw.js, downloads all
    files again in the background, and the app switches to the new version (with an
    "Updated to ..." message). */
-const VERSION = 'v1.0.0';
+const VERSION = 'v1.0.1';
 const CACHE = 'gallagher-' + VERSION;
 const FILES = [
   './', './index.html', './app.js', './units.js', './units-data.js', './oven-data.js', './gl3d.js',
