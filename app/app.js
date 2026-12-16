@@ -30,6 +30,7 @@ function catSize(t){
   if (d.oven){ o.oven = s.oven; o.ovenKind = s.ovenKind; }
   if (d.doorSel) o.doors = s.doors;
   if (d.dl) o.dl = s.dl;
+  if (d.L){ o.gut = s.gut ?? 'wood'; o.over = s.over ?? 'A'; o.hinge = s.hinge ?? 180; }
   if (d.nd){ o.nd = s.nd; o.gl = s.gl ?? d.gl[2]; }
   return fixSize(o);
 }
@@ -39,6 +40,7 @@ function fixSize(u){
   u.W = clamp(u.W, d.w[0], d.w[1]); if (d.w2 && u.W2 != null) u.W2 = clamp(u.W2, d.w2[0], d.w2[1]);
   if (d.hFixed && !d.hStd.includes(u.H)) u.H = d.h[2];
   if (d.dFixed) u.D = d.d[2];
+  if (d.L){ u.gut ??= 'wood'; u.over ??= 'A'; u.hinge ??= 180; }
   return u;
 }
 /* the line the wall units finish on: the top of the tall units (same height as in Oven tall units) */
@@ -161,11 +163,15 @@ function sizeControls(t, sz, scope){
     <div class="chips" style="margin-top:5px">${chips('W', quickW, sz.W)}</div>`;
   if (d.w2) h += `<label class="f" for="${scope}W2">${esc(d.w2Label)} (${d.w2[0]}–${d.w2[1]})</label><input type="number" id="${scope}W2" data-${scope}="W2" min="${d.w2[0]}" max="${d.w2[1]}" step="1" value="${sz.W2}">`;
   if (d.L){
-    // the doors and the unit sizes go together: type either one
-    const o = GU.CORNER_OFF + sz.D, a = d.w.map(v => v - o), b = d.w2.map(v => v - o);
-    h += `<div class="row"><div><label class="f" for="${scope}dA">Door, first leg (${a[0]}–${a[1]})</label><input type="number" id="${scope}dA" data-${scope}="dA" min="${a[0]}" max="${a[1]}" step="1" value="${GU.cornerDoor(sz, sz.W)}"></div>
-      <div><label class="f" for="${scope}dB">Door, second leg (${b[0]}–${b[1]})</label><input type="number" id="${scope}dB" data-${scope}="dB" min="${b[0]}" max="${b[1]}" step="1" value="${GU.cornerDoor(sz, sz.W2)}"></div></div>
-      <p class="hint">Door = leg width − depth ${sz.D} − ${GU.CORNER_OFF} (900 × 900 → two 296 doors). Type a door and the unit follows.</p>`;
+    // Gallagher Corner Unit Calculator: door sizes from the legs, the gutter and the door on top; type a door and the unit follows
+    const c = GU.cornerCalc(sz), lo = (leg, r) => r.map(v => Math.round(v - GU.cornerLeg(sz, leg, 0)));
+    const a = lo('A', d.w), b = lo('B', d.w2), opt = (field, list, v) => list.map(([x, l]) => `<button class="chip" data-${scope}="${field}" data-v="${x}" aria-pressed="${x == v}">${l}</button>`).join('');
+    h += `<div class="row"><div><label class="f" for="${scope}dA">Door A, first leg (${a[0]}–${a[1]})</label><input type="number" id="${scope}dA" data-${scope}="dA" min="${a[0]}" max="${a[1]}" step="0.5" value="${c.DA}"></div>
+      <div><label class="f" for="${scope}dB">Door B, second leg (${b[0]}–${b[1]})</label><input type="number" id="${scope}dB" data-${scope}="dB" min="${b[0]}" max="${b[1]}" step="0.5" value="${c.DB}"></div></div>
+      <p class="hint">Doors ${c.DA} + ${c.DB} × ${c.Dh} high. Type a door and the unit follows.</p>
+      <label class="f">Gutter</label><div class="chips">${opt('gut', [['none','No gutter'],['wood','Wood (door material)']], sz.gut)}</div>
+      <label class="f">Which door is on top</label><div class="chips">${opt('over', [['A','Door A on top'],['B','Door B on top']], sz.over)}</div>
+      <label class="f">Hinges (opening angle)</label><div class="chips">${opt('hinge', [[110,'110° standard'],[155,'155°'],[180,'180° (crocodile)']], sz.hinge)}</div>`;
   }
   if (d.nd){
     const n = GU.displayDoors(sz);
@@ -204,7 +210,9 @@ function bindSize(root, scope, get, set){
     if (f == 'dl'){ el.onclick = () => set('dl', el.dataset.v); return; }
     if (f == 'ovenKind'){ el.onchange = () => { const g = get(), o = OVEN_UNITS.find(x => x.H == g.H && GU.ovenKind(x) == el.value); set('ovenKind', el.value); if (o) set('oven', o.id); }; return; }
     if (f == 'dA' || f == 'dB'){ el.onchange = () => { const g = get(), d = UNITS[g.t], k = f == 'dA' ? 'W' : 'W2', r = k == 'W' ? d.w : d.w2;
-      set(k, Math.round(clamp((+el.value || 0) + g.D + GU.CORNER_OFF, r[0], r[1]))); }; return; }
+      set(k, Math.round(clamp(GU.cornerLeg(g, f == 'dA' ? 'A' : 'B', +el.value || 0), r[0], r[1]))); }; return; }
+    if (f == 'gut' || f == 'over'){ el.onclick = () => set(f, el.dataset.v); return; }
+    if (f == 'hinge'){ el.onclick = () => set(f, +el.dataset.v); return; }
     const apply = v => { const d = UNITS[get().t], r = f == 'W2' ? d.w2 : d[f] || d[f.toLowerCase()]; v = Math.round(clamp(v === '' || isNaN(+v) ? r[2] : +v, r[0], r[1])); set(f, v); };
     if (el.tagName == 'BUTTON') el.onclick = () => apply(el.dataset.v);
     else el.onchange = () => apply(el.value);
@@ -226,7 +234,9 @@ function renderCat(){
       ${d.layer == 'floor' ? `<tr><td>Stands on</td><td>the floor, own feet (no plinth)</td></tr>` : ''}
       ${d.layer == 'counter' ? `<tr><td>Stands on</td><td>the worktop (no plinth)</td></tr>` : ''}
       ${d.dl && GU.drawerSet(sz) ? `<tr><td>Fronts</td><td>${esc(GU.drawerSetLabel(GU.drawerSet(sz)))}</td></tr>` : ''}
-      ${d.fil ? `<tr><td>Filler next to the door</td><td>${sz.fil} mm</td></tr>` : ''}</table>
+      ${d.fil ? `<tr><td>Filler next to the door</td><td>${sz.fil} mm</td></tr>` : ''}
+      ${d.L ? (c => `<tr><td>Door A</td><td>${c.DA} × ${c.Dh} mm</td></tr><tr><td>Door B</td><td>${c.DB} × ${c.Dh} mm</td></tr>`)(GU.cornerCalc(sz)) : ''}</table>
+      ${d.L ? `<details class="hint" open><summary>Working (Corner Unit Calculator)</summary>${GU.cornerCalc(sz).work.map(w => `<div>${esc(w)}</div>`).join('')}</details>` : ''}
       <p class="hint">Sizes: ${esc(UNIT_SOURCE)}. Front layout in the drawing is for the look only.</p>
       ${d.note ? `<p class="hint">${esc(d.note)}</p>` : ''}</div>
     <div class="card"><h3>Finish</h3>${finishHTML()}</div>
@@ -612,7 +622,7 @@ function renderPlan(bad){
     // front edge
     const a = GU.toWorld(u, 0, u.D), b2 = GU.toWorld(u, u.W, u.D);
     if (!d.L) h += `<path d="M${a[0]} ${a[1]}L${b2[0]} ${b2[1]}" stroke="${stroke}" stroke-width="${sel ? 22 : 14}"/>`;
-    const short = {base:'B',drawer:'DR',hob:'HOB',sink:'SINK',ovenBase:'OV',cornerBase:'CNR',blindCorner:'BLIND',wall:'W',cornerWall:'W-CNR',shallowWall:'W-SH',topBox:'TOP',tallLarder:'LARDER',tallFridge:'FRIDGE',tallOven:'OVEN',tallDisplay:'BIFOLD',amFridge:'AM FRIDGE',
+    const short = {base:'B',drawer:'DR',hob:'HOB',sink:'SINK',ovenBase:'OV',cornerBase:'CNR',blindCorner:'BLIND',wall:'W',cornerWall:'W-CNR',cornerLarder:'L-CNR',shallowWall:'W-SH',topBox:'TOP',tallLarder:'LARDER',tallFridge:'FRIDGE',tallOven:'OVEN',tallDisplay:'BIFOLD',amFridge:'AM FRIDGE',
       golaBase:'G-B',golaDrawer:'G-DR',golaSink:'G-SINK',golaOvenBase:'G-OV',golaWall:'G-W',golaTall:'G-LARDER'}[u.t] || 'UNIT';
     const size = u.W + (u.W2 ? '/' + u.W2 : '');
     /* label in two lines, turned along the unit. Wall units (and units on the worktop): in the

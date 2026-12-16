@@ -76,8 +76,46 @@ function across(x0, x1, y, h, k, hp, n){
 }
 const nDoors = W => W > 600 ? 2 : 1;
 /* L corner units: door on each leg. 900 - 570 - 34 = 296 (Denis's rule for a 900 × 900 corner). */
-const CORNER_OFF = 34;
-const cornerDoor = (u, leg) => leg - u.D - CORNER_OFF;
+/* L corner units: the Gallagher Corner Unit Calculator (Denis's own tool, "Gallagher Corner Units.html").
+   P = carcass depth (incl. void). Door A runs along the first leg, door B along the second leg.
+   No gutter: the door on top runs to the corner (its edge clears the CNC bit radius in the inside corner
+   by ca), the other door closes against its face: gf + door thickness + gap.
+   Wood gutter: an L of door material (t thick, gw face each way) fixed to the end of the door on top;
+   both doors are then the same: leg - P - (gf + t + gw + gc) - e. 900 x 900 x 560 -> two 296 doors.
+   Door height = unit height - top gap - bottom gap. */
+const CV = {t:18, b:18, e:2, gc:3, gf:1, gt:2, gb:2, bit:16, gw:20};
+const CORNER_L = {cornerBase:1, cornerWall:1, cornerLarder:1};
+function clearA(){ const gf = Math.max(1, CV.gf), rr = CV.bit/2; return rr > gf ? Math.max(gf, rr - Math.sqrt(rr*rr - (rr - gf)**2)) : gf; }
+const rd = x => Math.round(x*10)/10;
+/* the offsets of both doors from the carcass face of the other leg */
+function cornerOff(u){
+  const ov = u.over == 'B', wood = (u.gut || 'wood') == 'wood', cA = clearA(), cBut = CV.gf + CV.t + CV.gc, cW = CV.gf + CV.t + CV.gw + CV.gc;
+  return {ov, wood, cA, cBut, cW, A: wood ? cW : ov ? cBut : cA, B: wood ? cW : ov ? cA : cBut};
+}
+function cornerCalc(u){
+  const P = u.D, A = u.W, B = u.W2 || u.W, o = cornerOff(u), {t, e, gc, gf, gt, gb, gw, b} = CV, rr = CV.bit/2;
+  const DA = rd(A - P - o.A - e), DB = rd(B - P - o.B - e), Dh = rd(u.H - gt - gb), run = o.ov ? 'B' : 'A', but = o.ov ? 'A' : 'B';
+  const vd = (UNITS[u.t] || {}).rvoid || 0, inD = P - vd - b, work = [];
+  if (o.wood){
+    work.push(`Door A = ${A} − ${P} (depth) − ${gf} − ${t} − ${gw} (wood gutter) − ${gc} (gap) − ${e} = ${DA}`,
+      `Door B = ${B} − ${P} − ${gf} − ${t} − ${gw} − ${gc} − ${e} = ${DB}`);
+  } else {
+    if (rr > gf) work.push(`Inside corner radius R${rr} (${CV.bit} mm bit): at the door line (${gf} mm off the carcass) the radius sticks out ${rd(o.cA)} mm, so door ${run} starts ${rd(o.cA)} mm from the other carcass face instead of ${gf}`);
+    const sR = run == 'A' ? A : B, sB = run == 'A' ? B : A, dR = run == 'A' ? DA : DB, dB = run == 'A' ? DB : DA;
+    work.push(`Door ${run} = ${sR} − ${P} (depth) − ${rd(o.cA)} (radius clearance) − ${e} = ${dR}`,
+      `Door ${but} = ${sB} − ${P} − ${gf} − ${t} (door ${run}) − ${gc} (corner) − ${e} = ${dB}`);
+  }
+  work.push(`Door height = ${u.H} − ${gt} − ${gb} = ${Dh}`);
+  work.push(vd ? `Shelf depth (bottom/top) = ${P} − ${vd} (void) − ${b} (back) = ${inD}; gables stay ${P}` : `Shelf depth (bottom/top) = ${P} − ${b} (back) = ${inD}`);
+  work.push(`Shelves sit inside the gables: shelf length A = ${A - b} − ${vd + b} = ${A - b - vd - b}, gables full height ${u.H}`);
+  work.push(o.wood ? `Wood gutter: an L of door material (${t} thick, ${gw} face each way) fixed to the end of door ${run}; both doors are the same size with a ${gc} mm gap to the gutter. Ease the gutter's back corner: the R${rr} radius is behind it.`
+                   : `Door ${run} runs to the corner (on top); door ${but} closes against its face with the ${gc} mm gap.`);
+  const hg = u.hinge || 180;
+  work.push(`Hinges: ${hg == 180 ? '180° (crocodile)' : hg + '°'}.`);
+  return {DA, DB, Dh, run, wood:o.wood, inD, work};
+}
+/* the leg width that gives this door (type a door, the unit follows) */
+function cornerLeg(u, leg, door){ const o = cornerOff(u); return door + u.D + (leg == 'A' ? o.A : o.B) + CV.e; }
 /* tall display: chosen number of doors, or by width */
 const displayDoors = u => u.nd || (u.W <= 600 ? 1 : u.W <= 1000 ? 2 : 4);
 
@@ -189,13 +227,17 @@ function fronts(u){
       if (pn > 0) add([{x:px, y:0, w:pn, h:top, k:'filler', hp:'none'}]);
       if (fl > 0) add([{x:px, y:0, w:DT, h:top, k:'ret', depth:fl, hp:'none'}]);
       add([{x:W - 2 - dw, y:0, w:dw, h:top, k:'door', hp:'top', side:'L'}]); break; }
-    case 'cornerBase': case 'cornerWall': {
-      const hp = t=='cornerBase' ? 'top' : 'bottom';
-      // each door hangs on its outer gable and opens at the corner: handles at the corner side
-      // door width = leg width - depth - 34 (Gallagher: a 900 × 900 corner takes two 296 doors)
-      const dA = cornerDoor(u, W), dB = cornerDoor(u, W2);
-      add([{x:W - 2 - dA, y:0, w:dA, h:top, k:'door', hp, side:'L'}], 'A');
-      add([{x:W2 - 2 - dB, y:0, w:dB, h:top, k:'door', hp, side:'L'}], 'B');
+    case 'cornerBase': case 'cornerWall': case 'cornerLarder': {
+      // doors from the Corner Unit Calculator: hinged on the outer gables, they meet at the corner
+      const hp = t == 'cornerBase' ? 'top' : t == 'cornerWall' ? 'bottom' : 'mid', c = cornerCalc(u), y = CV.gb;
+      add([{x:W - CV.e - c.DA, y, w:c.DA, h:c.Dh, k:'door', hp, side:'L'}], 'A');
+      add([{x:W2 - CV.e - c.DB, y, w:c.DB, h:c.Dh, k:'door', hp, side:'L'}], 'B');
+      if (c.wood){
+        // L of door material on the end of the door on top: a face in its line + a return in the other door's line
+        const f = c.run;
+        add([{x:D, y, w:CV.t + CV.gw, h:c.Dh, k:'filler', hp:'none', gut:1}], f);
+        add([{x:D, y, w:DT, h:c.Dh, k:'ret', depth:CV.gw, hp:'none', gut:1}], f);
+      }
       break; }
   }
   return out;
@@ -309,7 +351,9 @@ function parts(u, S){
     B(W - T, W, 0, H, 0, D, cc, 'carcass'); B(0, D, 0, H, W2 - T, W2, cc, 'carcass');
     B(0, W - T, 0, H, rv, rv + T, back, 'carcass'); B(rv, rv + T, 0, H, rv + T, W2 - T, back, 'carcass');
     const lay = (y0, y1, z1) => { B(0, W - T, y0, y1, rv + T, z1, cc, 'carcass'); B(rv + T, z1, y0, y1, z1, W2 - T, cc, 'carcass'); };
-    lay(0, T, D); lay(H - T, H, D); lay(H/2 - 9, H/2 + 9, D - 2);
+    lay(0, T, D); lay(H - T, H, D);
+    const ns = H > 1200 ? Math.max(1, Math.round(H/380) - 1) : 1;
+    for (let i = 1; i <= ns; i++){ const y = H*i/(ns+1) - 9; lay(y, y + T, D - 2); }
   } else {
     B(0, T, 0, H, 0, D, cc, 'carcass'); B(W - T, W, 0, H, 0, D, cc, 'carcass');
     // the bifold unit stands on the worktop with no bottom: the worktop is its floor
@@ -465,6 +509,7 @@ function frontBoxes(f, u, S, C, B){
   }
   if (f.k == 'blank'){ box(x, x+w, y, y+h, 0, DT, C.carc, 'front'); return; }
   if (f.k == 'gola'){ box(x, x+w, y, y+h, f.c0, f.c1, golaColour(S), 'front'); return; }
+  if (f.gut && S.open) return;   // the wood gutter is fixed to the door on top: it goes with it
   if (f.k == 'filler'){ box(x, x+w, y, y+h, 0, DT, C.door, 'front'); return; }
   if (f.k == 'ret'){ box(x, x+DT, y, y+h, DT, DT + f.depth, C.door, 'front'); return; }   // return of the L filler
   if (f.k == 'app'){ appRects(f.sub, x, y, w, h).forEach(q => box(q.a0, q.a1, q.b0, q.b1, q.z0, q.z1, q.c, q.tag)); return; }
@@ -614,5 +659,5 @@ function frontSVG(f, S, C, Y){
 function dimH(x0, x1, y, t){ return `<path d="M${x0} ${y}H${x1}M${x0} ${y-14}V${y+14}M${x1} ${y-14}V${y+14}" stroke="var(--mute)" stroke-width="2"/><text x="${(x0+x1)/2}" y="${y-12}" text-anchor="middle" font-size="40" font-weight="600" fill="var(--ink)">${t}</text>`; }
 function dimV(x, y0, y1, t, small){ return `<path d="M${x} ${y0}V${y1}M${x-14} ${y0}H${x+14}M${x-14} ${y1}H${x+14}" stroke="var(--mute)" stroke-width="2"/><text x="${x+16}" y="${(y0+y1)/2+14}" font-size="${small?30:40}" font-weight="${small?400:600}" fill="${small?'var(--mute)':'var(--ink)'}">${t}</text>`; }
 
-window.GU = {G, DT, COLORS, RANGES, GOLA_C, kindOf, drawerSets, drawerSet, drawerSetLabel, zoneOf, finishOf, fronts, parts, worldBoxes, footprint, bbox, extents, toWorld, elevationSVG, ovenOf, ovenKind, ovenLabel, doorOptions, doorsOf, doorKey, doorLabel, cornerDoor, CORNER_OFF, displayDoors};
+window.GU = {G, DT, COLORS, RANGES, GOLA_C, kindOf, drawerSets, drawerSet, drawerSetLabel, zoneOf, finishOf, fronts, parts, worldBoxes, footprint, bbox, extents, toWorld, elevationSVG, ovenOf, ovenKind, ovenLabel, doorOptions, doorsOf, doorKey, doorLabel, cornerCalc, cornerLeg, CV, displayDoors};
 })();
