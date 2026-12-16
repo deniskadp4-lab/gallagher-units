@@ -17,10 +17,13 @@
 const TALL_H = [1965, 2145, 2150, 2155];
 const WALL_HS = [575, 720, 900], WALL_H = [575, 900, 720];
 const BASE = {group:'Base units', layer:'base', d:[570,570,570], dFixed:true, h:[720,720,720], hStd:[720], hFixed:true};
+const GOLA = {group:'Gola units', layer:'base', d:[570,570,570], dFixed:true, h:[755,755,755], hStd:[755], hFixed:true, gola:'h',
+  note:'Gola (handleless): Springhill Gola grid, base 755 high, fronts 715 under the Gola channel. No handles. Profile colour follows the handle colour (Copper = Brass, Black = Graphite, Chrome = Aluminium).'};
 window.UNITS = {
   base:        Object.assign({}, BASE, {label:'Base unit',              w:[150,1000,600], rvoid:52}),
-  drawer:      Object.assign({}, BASE, {label:'Drawer unit',            w:[150,1000,600], h:[360,720,720], hStd:[360,720], rvoid:52}),
-  hob:         Object.assign({}, BASE, {label:'Hob unit',               w:[150,1000,600], rvoid:52,
+  drawer:      Object.assign({}, BASE, {label:'Drawer unit',            w:[150,1000,600], h:[360,720,720], hStd:[360,720], rvoid:52, dl:true,
+                note:'Front layouts: Springhill kitchen grid standard sizes. A 360 drawer unit takes one 355 drawer.'}),
+  hob:         Object.assign({}, BASE, {label:'Hob unit',               w:[150,1000,600], rvoid:52, dl:true,
                 note:'Sheetwise has no separate hob unit: drawer unit with the hob shown on the worktop.'}),
   sink:        Object.assign({}, BASE, {label:'Sink unit',              w:[300,1000,600], rvoid:52}),
   ovenBase:    Object.assign({}, BASE, {label:'Oven base',              w:[600,600,600], rvoid:12}),
@@ -36,6 +39,17 @@ window.UNITS = {
                 note:'Exact oven / micro / drawer layouts for the workshop are in the Oven tall units section.'},
   tallDisplay: {label:'Bifold unit (on worktop)', group:'Tall units', layer:'counter', w:[300,1800,1000], d:[250,450,300], h:[1000,2400,1400], hStd:[1400], rvoid:5, nd:[1,4,2], gl:[0,1,1],
                 note:'Stands on the worktop, no bottom: open 500 mm full width at the bottom, shelves above. 3 or 4 doors fold like an accordion (bifold).'},
+  /* Gola (handleless) units: Springhill Gola grids - base units 755 high with 715 fronts under the
+     Gola channel, drawers 340 + 340 or 168 + 168 + 340; wall units standard with the Gola Wall profile
+     under them; tall units with the Gola vertical profile. Built like the normal unit named in 'as'. */
+  golaBase:    Object.assign({}, GOLA, {label:'Gola base unit',         as:'base',     w:[150,1000,600], rvoid:52}),
+  golaDrawer:  Object.assign({}, GOLA, {label:'Gola drawer unit',       as:'drawer',   w:[150,1000,600], rvoid:52, dl:true}),
+  golaSink:    Object.assign({}, GOLA, {label:'Gola sink unit',         as:'sink',     w:[300,1000,600], rvoid:52}),
+  golaOvenBase:Object.assign({}, GOLA, {label:'Gola oven base',         as:'ovenBase', w:[600,600,600],  rvoid:12, note:GOLA.note + ' Oven under the channel, 110 filler below it.'}),
+  golaWall:    {label:'Gola wall unit',  group:GOLA.group, layer:'wall', as:'wall', gola:'w', w:[150,1000,600], d:[180,400,300], h:WALL_H, hStd:WALL_HS, hFixed:true, rvoid:5,
+                note:'Wall unit with the Gola Wall profile (19.6 × 27) under it, no handles. Profile colour follows the handle colour (Copper = Brass, Black = Graphite, Chrome = Aluminium).'},
+  golaTall:    {label:'Gola tall larder', group:GOLA.group, layer:'tall', as:'tallLarder', gola:'v', w:[300,600,600], d:[300,700,570], h:[1965,2155,2145], hStd:TALL_H, hFixed:true, rvoid:27, ovenH:true, doorSel:3,
+                note:'Tall larder with the Gola vertical profile on the opening side, no handles. Door heights as the tall larder.'},
   /* free-standing appliance, not a Gallagher unit: typical American fridge freezer
      (retail specs 2026: about 912 wide, 1780-1830 high, 700-735 deep). Stands on the floor, no plinth. */
   amFridge:    {label:'American fridge',        group:'Appliances', layer:'floor', w:[830,1000,912], d:[600,800,720], h:[1700,1950,1790], hStd:[1780,1790,1830], rvoid:0,

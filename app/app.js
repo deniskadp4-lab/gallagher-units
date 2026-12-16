@@ -29,6 +29,7 @@ function catSize(t){
   if (d.pnl) o.pnl = s.pnl ?? d.pnl[2];
   if (d.oven){ o.oven = s.oven; o.ovenKind = s.ovenKind; }
   if (d.doorSel) o.doors = s.doors;
+  if (d.dl) o.dl = s.dl;
   if (d.nd){ o.nd = s.nd; o.gl = s.gl ?? d.gl[2]; }
   return fixSize(o);
 }
@@ -183,6 +184,11 @@ function sizeControls(t, sz, scope){
         <label class="f" for="${scope}ovu">Unit layout</label><select id="${scope}ovu" data-${scope}="oven">${L.filter(o => GU.ovenKind(o) == ck).map(o => `<option value="${esc(o.id)}" ${o.id == cur.id ? 'selected' : ''}>${esc(GU.ovenLabel(o))}</option>`).join('')}</select>`;
     }
   }
+  if (d.dl){
+    const L = GU.drawerSets(sz), cur = GU.drawerSet(sz);
+    if (cur) h += `<label class="f">Fronts, top → bottom (Springhill standard sizes)</label><div class="chips">` +
+      L.map(o => `<button class="chip" data-${scope}="dl" data-v="${o[0]}" aria-pressed="${o == cur}">${esc(GU.drawerSetLabel(o))}</button>`).join('') + '</div>';
+  }
   if (d.doorSel){
     const L = GU.doorOptions(sz), cur = GU.doorsOf(sz);
     if (cur) h += `<label class="f" for="${scope}drs">Door heights, top → bottom (standard door sizes)</label><select id="${scope}drs" data-${scope}="doors">${L.map(o => `<option value="${GU.doorKey(o)}" ${o == cur ? 'selected' : ''}>${esc(GU.doorLabel(o))}</option>`).join('')}</select>`;
@@ -195,6 +201,7 @@ function bindSize(root, scope, get, set){
     const f = el.dataset[scope];
     if (f == 'oven'){ el.onchange = () => { const o = OVEN_UNITS.find(x => x.id == el.value); set('oven', el.value); set('ovenKind', GU.ovenKind(o)); }; return; }
     if (f == 'doors'){ el.onchange = () => set('doors', el.value); return; }
+    if (f == 'dl'){ el.onclick = () => set('dl', el.dataset.v); return; }
     if (f == 'ovenKind'){ el.onchange = () => { const g = get(), o = OVEN_UNITS.find(x => x.H == g.H && GU.ovenKind(x) == el.value); set('ovenKind', el.value); if (o) set('oven', o.id); }; return; }
     if (f == 'dA' || f == 'dB'){ el.onchange = () => { const g = get(), d = UNITS[g.t], k = f == 'dA' ? 'W' : 'W2', r = k == 'W' ? d.w : d.w2;
       set(k, Math.round(clamp((+el.value || 0) + g.D + GU.CORNER_OFF, r[0], r[1]))); }; return; }
@@ -218,6 +225,7 @@ function renderCat(){
       ${d.layer == 'base' || d.layer == 'tall' ? `<tr><td>On legs / plinth</td><td>${S().plinth} mm</td></tr>` : ''}
       ${d.layer == 'floor' ? `<tr><td>Stands on</td><td>the floor, own feet (no plinth)</td></tr>` : ''}
       ${d.layer == 'counter' ? `<tr><td>Stands on</td><td>the worktop (no plinth)</td></tr>` : ''}
+      ${d.dl && GU.drawerSet(sz) ? `<tr><td>Fronts</td><td>${esc(GU.drawerSetLabel(GU.drawerSet(sz)))}</td></tr>` : ''}
       ${d.fil ? `<tr><td>Filler next to the door</td><td>${sz.fil} mm</td></tr>` : ''}</table>
       <p class="hint">Sizes: ${esc(UNIT_SOURCE)}. Front layout in the drawing is for the look only.</p>
       ${d.note ? `<p class="hint">${esc(d.note)}</p>` : ''}</div>
@@ -539,7 +547,8 @@ function renderPlan(bad){
     // front edge
     const a = GU.toWorld(u, 0, u.D), b2 = GU.toWorld(u, u.W, u.D);
     if (!d.L) h += `<path d="M${a[0]} ${a[1]}L${b2[0]} ${b2[1]}" stroke="${stroke}" stroke-width="${sel ? 22 : 14}"/>`;
-    const short = {base:'B',drawer:'DR',hob:'HOB',sink:'SINK',ovenBase:'OV',cornerBase:'CNR',blindCorner:'BLIND',wall:'W',cornerWall:'W-CNR',shallowWall:'W-SH',topBox:'TOP',tallLarder:'LARDER',tallFridge:'FRIDGE',tallOven:'OVEN',tallDisplay:'BIFOLD',amFridge:'AM FRIDGE'}[u.t];
+    const short = {base:'B',drawer:'DR',hob:'HOB',sink:'SINK',ovenBase:'OV',cornerBase:'CNR',blindCorner:'BLIND',wall:'W',cornerWall:'W-CNR',shallowWall:'W-SH',topBox:'TOP',tallLarder:'LARDER',tallFridge:'FRIDGE',tallOven:'OVEN',tallDisplay:'BIFOLD',amFridge:'AM FRIDGE',
+      golaBase:'G-B',golaDrawer:'G-DR',golaSink:'G-SINK',golaOvenBase:'G-OV',golaWall:'G-W',golaTall:'G-LARDER'}[u.t] || 'UNIT';
     const size = u.W + (u.W2 ? '/' + u.W2 : '');
     /* label in two lines, turned along the unit. Wall units (and units on the worktop): in the
        strip by the wall; base units: in the strip in front of the wall units, so they never overlap. */
@@ -713,7 +722,10 @@ function example(){
 
 /* ---------- start ---------- */
 // sizes saved before a rule changed follow the rule now
-if (st.units) st.units.forEach(fixSize);
+// (units of a type this version does not know are left out instead of breaking the page)
+if (st.units){ st.units = st.units.filter(u => UNITS[u.t]); st.units.forEach(fixSize); }
+if (!UNITS[st.cat.t]) st.cat.t = 'base';
+if (st.pal && !UNITS[st.pal]) st.pal = null;
 // carcass default is now Cambrian Oak (Denis, 2026-12-16): move older saved settings over once
 if (!S().cv3 || !GU.COLORS.carcass[S().carcass]){ S().carcass = 'cambrian'; S().cv3 = true; save(); }
 Object.keys(st.cat.sz).forEach(t => { if (!UNITS[t]) delete st.cat.sz[t]; });

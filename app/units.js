@@ -18,14 +18,41 @@ Object.assign(COLORS.door, window.DOOR_COLOURS || {});
 const RANGES = window.DOOR_RANGES || {shaker:{kind:'frame'}, slim:{kind:'frame'}, slab:{kind:'slab'}};
 const STEEL = '#b9bcbf', BLACK = '#17191b', GLASS = '#5d6f70';
 
-/* frame (rail) width of a front for the door range */
-function rw(S, h, w){
+/* frame (rail) width of a front for the door range.
+   Drawers (Denis): a low drawer (the 140 small-rail drawer) is solid, no frame round it;
+   every other drawer has the same rail all round, the same on every drawer (not scaled by its height). */
+const DRW_SOLID = 170, DRW_RAIL = 60;
+function rw(S, h, w, k){
   const R = RANGES[S.style] || RANGES.shaker;
   if (R.kind == 'slab') return 0;
+  if (k == 'drw'){
+    if (h < DRW_SOLID) return 0;
+    return Math.min(DRW_RAIL, S.style == 'shaker' ? Math.min(72, w*.13) : S.style == 'slim' ? 28 : R.rail);
+  }
   if (S.style == 'shaker') return Math.min(72, h*.2, w*.13);
   if (S.style == 'slim') return Math.max(22, Math.min(34, h*.13));
   return Math.min(R.rail, h*.25, w*.2);
 }
+/* the geometry a unit is built like (Gola units are built like the normal ones, with the Gola channel) */
+const kindOf = u => (UNITS[u.t] || {}).as || u.t;
+
+/* drawer unit front layouts, top → bottom, from the Springhill kitchen grids (standard front heights).
+   'd' = a door. Gola layouts from the Springhill Gola grid (755 base). */
+const DRAWER_SETS = {
+  720: [['140+283+283', '1 small + 2 deep'], ['355+355', '2 deep'], ['175+175+355', '2 small + 1 deep'], ['175+175+175+175', '4 small'], ['140+571d', '1 drawer + door']],
+  360: [['355', '1 drawer']],
+  755: [['340+340', '2 deep'], ['168+168+340', '2 small + 1 deep']]
+};
+const drawerSets = u => DRAWER_SETS[u.H] || [];
+function drawerSet(u){ const L = drawerSets(u); return L.find(o => o[0] == u.dl) || L[0] || null; }
+const setItems = key => key.split('+').map(s => ({h:parseFloat(s), k:/d$/.test(s) ? 'door' : 'drw'}));
+function drawerSetLabel(o){ return o[1] + ' — ' + setItems(o[0]).map(f => f.h + (f.k == 'door' ? ' door' : '')).join(' / '); }
+/* Gola profile colour follows the handle colour */
+const GOLA_C = {brass:['Brass','#b39062'], black:['Graphite','#3d4042'], chrome:['Aluminium','#b5b9bc']};
+const GOLA_TOP = 40;            // Springhill Gola grid: 715 fronts under the channel of a 755 base unit
+const golaColour = S => (GOLA_C[S.handle] || GOLA_C.chrome)[1];
+/* top of the oven in an oven base: under the Gola channel, else at the carcass top */
+const ovenTop = u => (UNITS[u.t] || {}).gola ? u.H - GOLA_TOP : u.H;
 /* which door zone a unit belongs to: '' base, 'W' wall (and units on the worktop), 'T' tall */
 function zoneOf(u){ const L = (UNITS[u.t] || {}).layer; return L == 'wall' || L == 'counter' ? 'W' : L == 'tall' ? 'T' : ''; }
 /* the finish one unit is drawn with: its own door range / colour, else its zone's, else the base units' */
@@ -56,17 +83,53 @@ const displayDoors = u => u.nd || (u.W <= 600 ? 1 : u.W <= 1000 ? 2 : 4);
 
 /* Fronts of a unit, as rectangles on its front face(s). face 'A' = the main front,
    face 'B' = the second leg of an L-shaped corner unit (its x runs along local z). */
+/* drawer unit: the chosen layout. Bottom front flush, 2.5 between, what is left over stays at the top. */
+function drawerFronts(u){
+  const o = drawerSet(u), W = u.W, out = [];
+  if (!o) return out;
+  let y = 0;
+  [...setItems(o[0])].reverse().forEach(f => { out.push(...across(2, W-2, y, f.h, f.k, f.k == 'door' ? 'top' : 'rail', f.k == 'door' ? nDoors(W) : 1)); y += f.h + G; });
+  return out;
+}
+/* Gola (handleless): no handles. Base: fronts up to 40 under the top (the channel), a lower drawer
+   flush at the bottom with the middle channel above it. Wall: Gola Wall profile under the unit.
+   Tall: Gola vertical profile on the opening side. */
+function golaFronts(u){
+  const {W, H} = u, g = UNITS[u.t].gola, k = kindOf(u), out = [], T = H - GOLA_TOP;
+  const put = list => list.forEach(f => out.push(Object.assign(f, {face:'A', hp:'none'})));
+  const ch = (x, y, w, h, c0, c1) => out.push({x, y, w, h, k:'gola', hp:'none', face:'A', c0, c1});
+  if (g == 'h'){
+    ch(0, T + G, W, H - T - G, -2, 1);
+    if (k == 'drawer'){
+      const o = drawerSet(u), it = o ? setItems(o[0]) : [{h:T, k:'drw'}];
+      const lo = it[it.length - 1]; put(across(2, W-2, 0, lo.h, lo.k, 'none', 1));
+      let c = T;
+      it.slice(0, -1).forEach(f => { put(across(2, W-2, c - f.h, f.h, f.k, 'none', 1)); c -= f.h + G; });
+      if (it.length > 1 && c + G - lo.h > 10) ch(0, lo.h + G, W, c - lo.h, -2, 1);
+    } else if (k == 'ovenBase'){
+      out.push(...across(2, W-2, T - 585, 585, 'oven', 'none', 1).map(f => Object.assign(f, {face:'A'})));
+      out.push({x:2, y:0, w:W-4, h:110, k:'filler', hp:'none', face:'A'});
+    } else put(across(2, W-2, 0, T, 'door', 'none', nDoors(W)));
+  } else if (g == 'w'){
+    put(across(2, W-2, 0, H - G, 'door', 'none', nDoors(W)));
+    ch(0, -20, W, 20, -27, 0);                           // Gola Wall profile (19.6 × 27) under the unit
+  } else {
+    const fr = doorsOf(u) ? tallDoorFronts(u) : across(2, W-2, 0, H - G, 'door', 'none', 1);
+    fr.forEach(f => { f.w = Math.max(50, f.w - 30); });
+    put(fr); ch(W - 32, 0, 32, H, -2, 1);
+  }
+  return out;
+}
+
 function fronts(u){
-  const {t, W, H, D} = u, W2 = u.W2 || W, top = H - G, out = [];
+  const {W, H, D} = u, t = kindOf(u), W2 = u.W2 || W, top = H - G, out = [];
+  if ((UNITS[u.t] || {}).gola) return golaFronts(u);
   const add = (list, face='A') => list.forEach(f => out.push(Object.assign(f, {face})));
   switch (t){
     case 'base': case 'sink':
       add(across(2, W-2, 0, top, 'door', 'top', nDoors(W))); break;
-    case 'drawer': case 'hob': {
-      const a = top - 2*G, h1 = Math.round(a*.2), h2 = (a - h1)/2;
-      add(across(2, W-2, 0, h2, 'drw', 'rail', 1));
-      add(across(2, W-2, h2+G, h2, 'drw', 'rail', 1));
-      add(across(2, W-2, 2*h2+2*G, h1, 'drw', 'rail', 1)); break; }
+    case 'drawer': case 'hob':
+      add(drawerFronts(u)); break;
     case 'ovenBase': {
       const ov = Math.min(585, top - 100);
       add(across(2, W-2, top-ov, ov, 'oven', 'none', 1));
@@ -153,7 +216,7 @@ function doorLabel(o){
 }
 /* top door down 2.5 (+ what is left over), 2.5 between, bottom door flush */
 function tallDoorFronts(u){
-  const o = doorsOf(u), n = o.d.length, out = [], pairs = u.t == 'tallLarder' ? nDoors(u.W) : 1;
+  const o = doorsOf(u), n = o.d.length, out = [], pairs = kindOf(u) == 'tallLarder' ? nDoors(u.W) : 1;
   let c = u.H - G - o.x;
   o.d.forEach((h, i) => {
     const hp = n == 1 ? 'mid' : i == 0 ? 'bottom' : 'top';
@@ -225,7 +288,7 @@ function appRects(sub, x, y, w, h){
 /* Boxes of a whole unit in local coordinates: {x0,x1,y0,y1,z0,z1,c} */
 function parts(u, S){
   S = finishOf(u, S);
-  const def = UNITS[u.t], {W, H, D} = u, W2 = u.W2 || W, out = [];
+  const def = UNITS[u.t], K = kindOf(u), {W, H, D} = u, W2 = u.W2 || W, out = [];
   const C = {door:COLORS.door[S.door][1], handle:COLORS.handle[S.handle][1], top:COLORS.worktop[S.worktop][1], carc:COLORS.carcass[S.carcass][1]};
   const B = (x0,x1,y0,y1,z0,z1,c,tag) => out.push({x0:Math.min(x0,x1),x1:Math.max(x0,x1),y0,y1,z0:Math.min(z0,z1),z1:Math.max(z0,z1),c,tag});
   const onFloor = def.layer == 'base' || def.layer == 'tall', L = !!def.L;
@@ -268,12 +331,12 @@ function parts(u, S){
     B(0, W, H, H + S.wt, 0, wd, C.top, 'top');
     if (L) B(0, wd, H, H + S.wt, wd, W2, C.top, 'top');
     const y = H + S.wt;
-    if (u.t == 'hob' || u.t == 'ovenBase'){          // an oven base always has a hob on top
+    if (K == 'hob' || K == 'ovenBase'){          // an oven base always has a hob on top
       const hw = Math.min(590, W - 60) / 2, cx = W/2, cz = wd/2;
       B(cx-hw, cx+hw, y, y+6, cz-255, cz+255, BLACK, 'hob');
       [[-.5,-.5],[.5,-.5],[-.5,.5],[.5,.5]].forEach(([a,b]) => B(cx+a*hw-55, cx+a*hw+55, y+6, y+7, cz+b*255-55, cz+b*255+55, '#3a3d40', 'hob'));
     }
-    if (u.t == 'sink'){
+    if (K == 'sink'){
       const sw = Math.min(W - 120, 780) / 2, cx = W/2, cz = wd/2 + 10;
       B(cx-sw, cx+sw, y, y+3, cz-230, cz+230, STEEL, 'sink');
       B(cx-sw+30, cx+sw-30, y+3, y+4, cz-200, cz+200, '#6e7377', 'sink');
@@ -323,18 +386,18 @@ function inner(u, S, B, zb){
     body(o.bm, o.ov.h);
     if (o.mic && o.mic.k != 'space'){ const t = H - o.tm; body(t - (o.mic.h || 380), o.mic.h || 380); }
   }
-  if (u.t == 'ovenBase'){ const ov = Math.min(585, H - G - 100); B(T + 10, W - T - 10, H - ov, H - 3, D - 560, D - 4, '#2b2d2f', 'app'); }
+  if (kindOf(u) == 'ovenBase'){ const ov = Math.min(585, H - G - 100), t = ovenTop(u); B(T + 10, W - T - 10, t - ov, t - 3, D - 560, D - 4, '#2b2d2f', 'app'); }
 }
 
 /* shelf heights (from the carcass bottom) shown inside: indicative, oven housings use the workshop marks */
 function shelvesOf(u){
   const H = u.H, out = [];
-  switch (u.t){
+  switch (kindOf(u)){
     case 'tallOven': { const o = ovenOf(u); if (!o) break;
       out.push(o.bm - 18, H - o.tm);
       if (o.mic && o.mic.k != 'behind' && o.mic.h) out.push(H - o.tm - o.mic.h - 18);
       break; }
-    case 'ovenBase': out.push(H - Math.min(585, H - G - 100) - 18); break;
+    case 'ovenBase': out.push(ovenTop(u) - Math.min(585, H - G - 100) - 18); break;
     case 'base': case 'blindCorner': out.push(H/2 - 9); break;
     case 'wall': case 'shallowWall': case 'cornerWall': { const n = H >= 700 ? 2 : 1; for (let i = 1; i <= n; i++) out.push(H*i/(n+1) - 9); break; }
     case 'tallDisplay': {        // bifold unit: open 500 full width at the bottom, shelves above
@@ -401,6 +464,7 @@ function frontBoxes(f, u, S, C, B){
     return;
   }
   if (f.k == 'blank'){ box(x, x+w, y, y+h, 0, DT, C.carc, 'front'); return; }
+  if (f.k == 'gola'){ box(x, x+w, y, y+h, f.c0, f.c1, golaColour(S), 'front'); return; }
   if (f.k == 'filler'){ box(x, x+w, y, y+h, 0, DT, C.door, 'front'); return; }
   if (f.k == 'ret'){ box(x, x+DT, y, y+h, DT, DT + f.depth, C.door, 'front'); return; }   // return of the L filler
   if (f.k == 'app'){ appRects(f.sub, x, y, w, h).forEach(q => box(q.a0, q.a1, q.b0, q.b1, q.z0, q.z1, q.c, q.tag)); return; }
@@ -411,7 +475,7 @@ function frontBoxes(f, u, S, C, B){
     box(x+60, x+w-60, y+h-125, y+h-110, DT+1, DT+26, STEEL, 'handle');
     return;
   }
-  const m = rw(S, h, w);
+  const m = rw(S, h, w, f.k);
   if (m > 0 && f.k != 'glass'){
     box(x, x+m, y, y+h, 0, DT, C.door, 'front');
     box(x+w-m, x+w, y, y+h, 0, DT, C.door, 'front');
@@ -498,7 +562,7 @@ function elevationSVG(u, S){
   s += `<rect x="0" y="${Y(H)}" width="${faceW}" height="${H}" fill="${C.carc}" stroke="#0006" stroke-width="2"/>`;
   if (plinth) s += `<rect x="0" y="${Y(0)}" width="${faceW}" height="${plinth}" fill="${C.door}" opacity=".8" stroke="#0005" stroke-width="2"/>`;
   if (wt) s += `<rect x="-10" y="${Y(H) - wt}" width="${faceW + 20}" height="${wt}" fill="${C.top}" stroke="#0005" stroke-width="2"/>`;
-  if (wt && (u.t == 'hob' || u.t == 'ovenBase')){ const hw = Math.min(590, u.W - 60); s += `<rect x="${(u.W - hw)/2}" y="${Y(H) - wt - 8}" width="${hw}" height="8" fill="${BLACK}"/>`; }
+  if (wt && (kindOf(u) == 'hob' || kindOf(u) == 'ovenBase')){ const hw = Math.min(590, u.W - 60); s += `<rect x="${(u.W - hw)/2}" y="${Y(H) - wt - 8}" width="${hw}" height="8" fill="${BLACK}"/>`; }
   fronts(u).forEach(f => {
     // unfold: leg B (seen from the front, its corner is on the right) on the left, leg A on the right
     const x = !L ? f.x : f.face == 'B' ? (W2 - f.x - f.w) : (W2 - u.D + f.x - u.D);
@@ -515,6 +579,7 @@ function elevationSVG(u, S){
 }
 function frontSVG(f, S, C, Y){
   const {x, w, h} = f, y = Y(f.y + f.h);
+  if (f.k == 'gola') return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${golaColour(S)}" stroke="#0007" stroke-width="2"/>`;
   if (f.k == 'blank') return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${C.carc}" stroke="#0005" stroke-width="2"/>`;
   if (f.k == 'amdoor'){ const hx = f.side == 'L' ? x + 32 : x + w - 48;
     return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#b9bdc0" stroke="#0007" stroke-width="2"/><rect x="${hx}" y="${y + h*.15}" width="16" height="${h*.6}" rx="8" fill="#8e9396"/>` +
@@ -524,7 +589,7 @@ function frontSVG(f, S, C, Y){
   if (f.k == 'app') return appRects(f.sub, x, f.y, w, h).map(q => `<rect x="${q.a0}" y="${Y(q.b1)}" width="${q.a1 - q.a0}" height="${q.b1 - q.b0}" ${q.tag == 'handle' ? 'rx="7"' : ''} fill="${q.c}" ${q.z0 == 0 ? 'stroke="#000" stroke-width="2"' : ''}/>`).join('');
   if (f.k == 'oven') return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#202224" stroke="#000" stroke-width="2"/><rect x="${x+14}" y="${y+8}" width="${w-28}" height="72" fill="${STEEL}"/><rect x="${x+40}" y="${y+110}" width="${w-80}" height="${h-140}" rx="8" fill="${GLASS}"/><rect x="${x+60}" y="${y+112}" width="${w-120}" height="14" rx="7" fill="${STEEL}"/>`;
   let s = `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${C.door}" stroke="#0006" stroke-width="2"/>`;
-  const m = rw(S, h, w);
+  const m = rw(S, h, w, f.k);
   if (f.k == 'glass'){ const g = Math.max(m, 50); s += `<rect x="${x+g}" y="${y+g}" width="${w-2*g}" height="${h-2*g}" fill="${GLASS}" opacity=".85"/>`; }
   else {
     // wood grain (ash / oak ranges, wood-look boards): faint lines along the stiles and the panel
@@ -549,5 +614,5 @@ function frontSVG(f, S, C, Y){
 function dimH(x0, x1, y, t){ return `<path d="M${x0} ${y}H${x1}M${x0} ${y-14}V${y+14}M${x1} ${y-14}V${y+14}" stroke="var(--mute)" stroke-width="2"/><text x="${(x0+x1)/2}" y="${y-12}" text-anchor="middle" font-size="40" font-weight="600" fill="var(--ink)">${t}</text>`; }
 function dimV(x, y0, y1, t, small){ return `<path d="M${x} ${y0}V${y1}M${x-14} ${y0}H${x+14}M${x-14} ${y1}H${x+14}" stroke="var(--mute)" stroke-width="2"/><text x="${x+16}" y="${(y0+y1)/2+14}" font-size="${small?30:40}" font-weight="${small?400:600}" fill="${small?'var(--mute)':'var(--ink)'}">${t}</text>`; }
 
-window.GU = {G, DT, COLORS, RANGES, zoneOf, finishOf, fronts, parts, worldBoxes, footprint, bbox, extents, toWorld, elevationSVG, ovenOf, ovenKind, ovenLabel, doorOptions, doorsOf, doorKey, doorLabel, cornerDoor, CORNER_OFF, displayDoors};
+window.GU = {G, DT, COLORS, RANGES, GOLA_C, kindOf, drawerSets, drawerSet, drawerSetLabel, zoneOf, finishOf, fronts, parts, worldBoxes, footprint, bbox, extents, toWorld, elevationSVG, ovenOf, ovenKind, ovenLabel, doorOptions, doorsOf, doorKey, doorLabel, cornerDoor, CORNER_OFF, displayDoors};
 })();
