@@ -69,11 +69,40 @@ function setTab(t){
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
 
 /* ---------- finish controls (shared) ---------- */
+/* door range <select>: grouped by supplier; first = "same as ..." when given */
+function rangeSelect(attr, v, same){
+  const by = {}; Object.entries(GU.RANGES).forEach(([k, r]) => (by[r.sup] = by[r.sup] || []).push([k, r]));
+  return `<select ${attr}>${same ? `<option value="" ${!v ? 'selected' : ''}>${esc(same)}</option>` : ''}` +
+    Object.entries(by).map(([sup, list]) => `<optgroup label="${esc(sup)}">` + list.map(([k, r]) =>
+      `<option value="${k}" ${k == v ? 'selected' : ''}>${esc(r.name)}${r.rail ? ' — ' + r.rail + ' rail' : r.kind == 'slab' && r.sup != 'Generic' ? ' — slab' : ''}</option>`).join('') + '</optgroup>').join('') + '</select>';
+}
+/* door colours allowed for a range (all for the generic ones) */
+function coloursFor(style){
+  const R = GU.RANGES[style] || {}, all = Object.entries(GU.COLORS.door);
+  return R.pal ? all.filter(([, c]) => R.pal.includes(c[2])) : all;
+}
+/* colour swatches, grouped; data-sw = setting to change (or "u:<field>" for one unit) */
+function swatches(key, v, style, same){
+  const groups = {}; coloursFor(style).forEach(([k, c]) => (groups[c[2]] = groups[c[2]] || []).push([k, c]));
+  return `<div class="sws">${same ? `<button type="button" class="sw same" data-sw="${key}" data-v="" aria-pressed="${!v}" title="${esc(same)}">=</button>` : ''}` +
+    Object.entries(groups).map(([g, list]) => `<span class="swg">${esc((window.DOOR_GROUPS || {})[g] || g)}</span>` +
+      list.map(([k, c]) => `<button type="button" class="sw" data-sw="${key}" data-v="${k}" aria-pressed="${k == v}" title="${esc(c[0])}" style="background:${c[1]}"></button>`).join('')).join('') + '</div>';
+}
+const ZONES = [['', 'Base units'], ['W', 'Wall units (and units on the worktop)'], ['T', 'Tall units']];
+function doorsHTML(){
+  const s = S(), C = GU.COLORS.door;
+  return ZONES.map(([z, name]) => {
+    const st_ = s['style' + z] || '', dv = s['door' + z] || '', eff = st_ || s.style, effDoor = dv || s.door, R = GU.RANGES[eff] || {};
+    return `<div class="zone"><b>${name}</b>
+      ${rangeSelect(`data-fin="style${z}"`, z ? st_ : s.style, z ? 'Same door as base units' : '')}
+      ${swatches('door' + z, z ? dv : s.door, eff, z ? 'Same colour as base units' : '')}
+      <p class="hint" style="margin:3px 0 0">${esc(R.name || '')}${R.sup && R.sup != 'Generic' ? ' (' + esc(R.sup) + ')' : ''}${R.mat ? ' · ' + esc(R.mat) : ''} · <b>${esc((C[effDoor] || C.sage)[0])}</b>${z && !dv ? ' (as base)' : ''}</p></div>`;
+  }).join('');
+}
 function finishHTML(){
   const C = GU.COLORS, s = S();
   const sel = (id, obj, v) => `<select data-fin="${id}">` + Object.entries(obj).map(([k,[n]]) => `<option value="${k}" ${k==v?'selected':''}>${esc(n)}</option>`).join('') + '</select>';
-  return `<div class="row"><div><label class="f">Door style</label><select data-fin="style">${[['shaker','Shaker'],['slim','Slim shaker'],['slab','Slab']].map(([k,n])=>`<option value="${k}" ${k==s.style?'selected':''}>${n}</option>`).join('')}</select></div>
-    <div><label class="f">Door colour</label>${sel('door', C.door, s.door)}</div>
+  return `${doorsHTML()}<div class="row">
     <div><label class="f">Handle</label><select data-fin="handleType">${[['bar','Bar'],['knob','Knob'],['none','None']].map(([k,n])=>`<option value="${k}" ${k==s.handleType?'selected':''}>${n}</option>`).join('')}</select></div>
     <div><label class="f">Handle colour</label>${sel('handle', C.handle, s.handle)}</div>
     <div><label class="f">Worktop</label>${sel('worktop', C.worktop, s.worktop)}</div>
@@ -81,12 +110,28 @@ function finishHTML(){
     <div><label class="f">Walls</label>${sel('wall', C.wall, s.wall)}</div>
     <div><label class="f">Floor</label>${sel('floor', C.floor, s.floor)}</div></div>`;
 }
+/* keep a door colour that the chosen range comes in; otherwise its first colour */
+function fitColour(styleKey, doorKey){
+  const s = S(), style = s[styleKey] || s.style, ok = coloursFor(style).map(([k]) => k);
+  if (s[doorKey] && !ok.includes(s[doorKey])) s[doorKey] = ok[0];
+  if (!s[doorKey] && doorKey != 'door' && !ok.includes(s.door)) s[doorKey] = ok[0];   // "same as base" not possible
+}
 document.addEventListener('change', e => {
   const k = e.target.dataset && e.target.dataset.fin; if (!k) return;
-  S()[k] = e.target.value; save();
-  document.querySelectorAll('[data-fin="'+k+'"]').forEach(x => { if (x != e.target) x.value = e.target.value; });
-  renderCat(); redrawRoom(true);
+  S()[k] = e.target.value;
+  if (/^style/.test(k)){ const z = k.slice(5); fitColour(k, 'door' + z); if (!z) ['W', 'T'].forEach(z2 => { if (!S()['style' + z2]) fitColour('style' + z2, 'door' + z2); }); }
+  save(); refreshFinish();
 });
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-sw]'); if (!b) return;
+  const k = b.dataset.sw, v = b.dataset.v;
+  if (k.startsWith('u:')){ const u = byId(st.sel); if (!u) return; const f = k.slice(2); if (v) u[f] = v; else delete u[f]; save(); redrawRoom(true); return; }
+  S()[k] = v; save(); refreshFinish();
+});
+function refreshFinish(){
+  if ($('finishRoom')) $('finishRoom').innerHTML = finishHTML();
+  renderCat(); redrawRoom(true);
+}
 
 /* ---------- units catalogue ---------- */
 function renderTypes(){
@@ -402,11 +447,18 @@ function renderSel(){
     <div class="row"><div><label class="f" for="selX">From left wall</label><input type="number" id="selX" step="1" value="${Math.round(b.x0)}"></div>
     <div><label class="f" for="selZ">From back wall</label><input type="number" id="selZ" step="1" value="${Math.round(b.z0)}"></div></div>
     ${u.t == 'amFridge' ? `<div class="btns" style="margin-top:10px"><button class="btn small" id="selTop" type="button">+ Top box above</button></div>` : ''}
+    ${selDoorHTML(u)}
     <div class="btns" style="margin-top:10px"><button class="btn ghost small" id="selRot">Rotate ⟳ (R)</button><button class="btn ghost small" id="selDup">Duplicate</button><button class="btn danger small" id="selDel">Delete</button></div>`;
   bindSize(box, 'sel', () => u, (f, v) => {
     const b0 = bboxOf(u); u[f] = v; moveTo(u, b0.x0, b0.z0, false); save(); redrawRoom(true);
   });
-  if ($('selY')) $('selY').onchange = e => { u.ey = Math.round(+e.target.value || 0); save(); redrawRoom(true); };
+  const us = box.querySelector('[data-ufin]');
+  if (us) us.onchange = e => { if (e.target.value) u.style = e.target.value; else delete u.style;
+    const ok = coloursFor(GU.finishOf(Object.assign({}, u, {door:null}), S()).style).map(([k]) => k);
+    if (u.door && !ok.includes(u.door)) u.door = ok[0];
+    if (!u.door && !ok.includes(GU.finishOf(u, S()).door)) u.door = ok[0];
+    save(); redrawRoom(true); };
+  if ($('selY')) $('selY').onchange =e => { u.ey = Math.round(+e.target.value || 0); save(); redrawRoom(true); };
   if ($('selTop')) $('selTop').onclick = () => topBoxOver(u);
   if ($('selLine')) $('selLine').onclick = () => { delete u.ey; save(); redrawRoom(true); };
   $('selX').onchange = e => { const b0 = bboxOf(u); u.x += (+e.target.value || 0) - b0.x0; save(); redrawRoom(true); };
@@ -414,6 +466,14 @@ function renderSel(){
   $('selRot').onclick = () => { rotate(u); save(); redrawRoom(true); };
   $('selDup').onclick = () => { const b0 = bboxOf(u); const c = Object.assign({}, u, {id:st.seq++}); units().push(c); moveTo(c, b0.x1, b0.z0, false); st.sel = c.id; save(); redrawRoom(true); };
   $('selDel').onclick = removeSel;
+}
+/* this unit's own door range / colour (empty = as its zone: base, wall or tall units) */
+function selDoorHTML(u){
+  const zone = ({'':'base', W:'wall', T:'tall'})[GU.zoneOf(u)], fin = GU.finishOf(u, S()), C = GU.COLORS.door;
+  return `<div class="zone" style="margin-top:10px"><b>Door of this unit</b>
+    ${rangeSelect('data-ufin="style"', u.style || '', `As the ${zone} units`)}
+    ${swatches('u:door', u.door || '', fin.style, `As the ${zone} units`)}
+    <p class="hint" style="margin:3px 0 0">${esc(GU.RANGES[fin.style].name)} · <b>${esc(C[fin.door][0])}</b>${u.door || u.style ? '' : ` (as the ${zone} units)`}</p></div>`;
 }
 function renderList(bad){
   const U = units();

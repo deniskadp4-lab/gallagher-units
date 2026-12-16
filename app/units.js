@@ -6,16 +6,36 @@
 const G = 2.5, DT = 18;
 const COLORS = {
   door:    {sage:['Sage','#97a88c'], green:['Gallagher green','#0b3633'], navy:['Navy','#2e3d52'], graphite:['Graphite','#4b4e50'],
-            ivory:['Ivory','#e8e1cf'], white:['White','#f1f0ec'], oak:['Oak','#b98a5a']},
+            ivory:['Ivory','#e8e1cf'], white:['White','#f1f0ec'], oak:['Oak','#b98a5a']},   // + Springhill colours below
   handle:  {brass:['Copper','#cc9575'], black:['Black','#1c1c1c'], chrome:['Chrome','#c4c8cc']},
   worktop: {quartzW:['White quartz','#ecebe6'], quartzG:['Grey quartz','#8d8f8c'], black:['Black granite','#2a2a2a'], oak:['Oak','#a8743f'], concrete:['Concrete','#b4b1aa']},
   carcass: {cambrian:['Cambrian Oak','#c9a77c'], robson:['Robson Oak','#b38657'], white:['White','#f2f1ed'], grey:['Light grey','#cfcfcb']},
   wall:    {cream:['Warm white','#efe9df'], grey:['Pale grey','#dcdcd8'], green:['Sage wall','#c9d1c2'], pink:['Plaster','#e6d3c6']},
   floor:   {oak:['Light oak','#cdb08a'], walnut:['Walnut','#7b5a3e'], tile:['Grey tile','#b9b8b3'], stone:['Limestone','#ddd4c4']}
 };
+Object.keys(COLORS.door).forEach(k => COLORS.door[k][2] = 'gallagher');
+Object.assign(COLORS.door, window.DOOR_COLOURS || {});
+const RANGES = window.DOOR_RANGES || {shaker:{kind:'frame'}, slim:{kind:'frame'}, slab:{kind:'slab'}};
 const STEEL = '#b9bcbf', BLACK = '#17191b', GLASS = '#5d6f70';
 
-function rw(S, h, w){ return S.style=='slab' ? 0 : S.style=='shaker' ? Math.min(72, h*.2, w*.13) : Math.max(22, Math.min(34, h*.13)); }
+/* frame (rail) width of a front for the door range */
+function rw(S, h, w){
+  const R = RANGES[S.style] || RANGES.shaker;
+  if (R.kind == 'slab') return 0;
+  if (S.style == 'shaker') return Math.min(72, h*.2, w*.13);
+  if (S.style == 'slim') return Math.max(22, Math.min(34, h*.13));
+  return Math.min(R.rail, h*.25, w*.2);
+}
+/* which door zone a unit belongs to: '' base, 'W' wall (and units on the worktop), 'T' tall */
+function zoneOf(u){ const L = (UNITS[u.t] || {}).layer; return L == 'wall' || L == 'counter' ? 'W' : L == 'tall' ? 'T' : ''; }
+/* the finish one unit is drawn with: its own door range / colour, else its zone's, else the base units' */
+function finishOf(u, S){
+  const z = zoneOf(u);
+  let style = u.style || (z && S['style' + z]) || S.style, door = u.door || (z && S['door' + z]) || S.door;
+  if (!RANGES[style]) style = 'shaker';
+  if (!COLORS.door[door]) door = 'sage';
+  return Object.assign({}, S, {style, door});
+}
 
 /* n fronts across [x0,x1], G between them */
 function across(x0, x1, y, h, k, hp, n){
@@ -204,6 +224,7 @@ function appRects(sub, x, y, w, h){
 
 /* Boxes of a whole unit in local coordinates: {x0,x1,y0,y1,z0,z1,c} */
 function parts(u, S){
+  S = finishOf(u, S);
   const def = UNITS[u.t], {W, H, D} = u, W2 = u.W2 || W, out = [];
   const C = {door:COLORS.door[S.door][1], handle:COLORS.handle[S.handle][1], top:COLORS.worktop[S.worktop][1], carc:COLORS.carcass[S.carcass][1]};
   const B = (x0,x1,y0,y1,z0,z1,c,tag) => out.push({x0:Math.min(x0,x1),x1:Math.max(x0,x1),y0,y1,z0:Math.min(z0,z1),z1:Math.max(z0,z1),c,tag});
@@ -464,6 +485,7 @@ function bbox(u){
 
 /* ---------- front elevation drawing (SVG) for the catalogue ---------- */
 function elevationSVG(u, S){
+  S = finishOf(u, S);
   const def = UNITS[u.t], C = {door:COLORS.door[S.door][1], handle:COLORS.handle[S.handle][1], top:COLORS.worktop[S.worktop][1], carc:COLORS.carcass[S.carcass][1]};
   const L = !!def.L, W2 = u.W2 || u.W;
   // for L units draw both legs unfolded side by side: leg B on the left, leg A on the right
@@ -504,7 +526,14 @@ function frontSVG(f, S, C, Y){
   let s = `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${C.door}" stroke="#0006" stroke-width="2"/>`;
   const m = rw(S, h, w);
   if (f.k == 'glass'){ const g = Math.max(m, 50); s += `<rect x="${x+g}" y="${y+g}" width="${w-2*g}" height="${h-2*g}" fill="${GLASS}" opacity=".85"/>`; }
-  else if (m > 0 && h - 2*m > 8) s += `<rect x="${x+m}" y="${y+m}" width="${w-2*m}" height="${h-2*m}" fill="#000" opacity=".08"/><path d="M${x+m} ${y+h-m}V${y+m}H${x+w-m}" stroke="#000" stroke-opacity=".35" stroke-width="4" fill="none"/><path d="M${x+m} ${y+h-m}H${x+w-m}V${y+m}" stroke="#fff" stroke-opacity=".35" stroke-width="3" fill="none"/>`;
+  else {
+    // wood grain (ash / oak ranges, wood-look boards): faint lines along the stiles and the panel
+    if ((RANGES[S.style] || {}).grain || /Oak|Hickory/.test(COLORS.door[S.door][0])){
+      let g = ''; for (let gx = x + 9; gx < x + w - 4; gx += 13 + ((gx * 7) % 11)) g += `M${gx} ${y + 3}V${y + h - 3}`;
+      s += `<path d="${g}" stroke="#000" stroke-opacity=".07" stroke-width="2"/>`;
+    }
+    if (m > 0 && h - 2*m > 8) s += `<rect x="${x+m}" y="${y+m}" width="${w-2*m}" height="${h-2*m}" fill="#000" opacity=".08"/><path d="M${x+m} ${y+h-m}V${y+m}H${x+w-m}" stroke="#000" stroke-opacity=".35" stroke-width="4" fill="none"/><path d="M${x+m} ${y+h-m}H${x+w-m}V${y+m}" stroke="#fff" stroke-opacity=".35" stroke-width="3" fill="none"/>`;
+  }
   if (S.handleType != 'none'){
     const p = handleSpot(f, m);
     if (p){
@@ -520,5 +549,5 @@ function frontSVG(f, S, C, Y){
 function dimH(x0, x1, y, t){ return `<path d="M${x0} ${y}H${x1}M${x0} ${y-14}V${y+14}M${x1} ${y-14}V${y+14}" stroke="var(--mute)" stroke-width="2"/><text x="${(x0+x1)/2}" y="${y-12}" text-anchor="middle" font-size="40" font-weight="600" fill="var(--ink)">${t}</text>`; }
 function dimV(x, y0, y1, t, small){ return `<path d="M${x} ${y0}V${y1}M${x-14} ${y0}H${x+14}M${x-14} ${y1}H${x+14}" stroke="var(--mute)" stroke-width="2"/><text x="${x+16}" y="${(y0+y1)/2+14}" font-size="${small?30:40}" font-weight="${small?400:600}" fill="${small?'var(--mute)':'var(--ink)'}">${t}</text>`; }
 
-window.GU = {G, DT, COLORS, fronts, parts, worldBoxes, footprint, bbox, extents, toWorld, elevationSVG, ovenOf, ovenKind, ovenLabel, doorOptions, doorsOf, doorKey, doorLabel, cornerDoor, CORNER_OFF, displayDoors};
+window.GU = {G, DT, COLORS, RANGES, zoneOf, finishOf, fronts, parts, worldBoxes, footprint, bbox, extents, toWorld, elevationSVG, ovenOf, ovenKind, ovenLabel, doorOptions, doorsOf, doorKey, doorLabel, cornerDoor, CORNER_OFF, displayDoors};
 })();

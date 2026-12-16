@@ -82,6 +82,15 @@ table.info td{padding:4px 0;border-bottom:1px solid var(--line)}table.info td+td
 /* big touch screens: bigger targets */
 @media (pointer:coarse){.chip{padding:8px 14px;font-size:15px}.btn.small{padding:9px 13px;font-size:14px}.palette button{min-height:64px;font-size:15px}input[type=number],select{padding:10px;font-size:16px}.side{width:380px;flex-basis:380px}}
 .palette h4{grid-column:1/-1;margin:6px 0 0;font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--mute)}
+/* door finish per zone + colour swatches */
+.zone{border-top:1px solid var(--line);padding:8px 0 10px}.zone:first-child{border-top:0;padding-top:0}
+.zone>b{display:block;font-size:13px;margin-bottom:5px}.zone select{margin-bottom:6px}
+.sws{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.swg{flex-basis:100%;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin-top:3px}
+.sw{width:26px;height:26px;border-radius:50%;border:1px solid #0003;cursor:pointer;padding:0;box-shadow:inset 0 0 0 2px #fff6}
+.sw[aria-pressed=true]{outline:3px solid var(--cu);outline-offset:1px}
+.sw.same{background:#fff;font-weight:700;color:var(--mute);font-size:14px}
+@media (pointer:coarse){.sw{width:34px;height:34px}}
 #oven iframe{border:0;width:100%;height:100%}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--green);color:#fff;padding:9px 16px;border-radius:999px;font-size:13px;opacity:0;transition:opacity .3s;pointer-events:none}
 #toast.on{opacity:1}
@@ -108,6 +117,7 @@ table.info td{padding:4px 0;border-bottom:1px solid var(--line)}table.info td+td
       <div class="card"><h3>Units — tap, set the size, drag onto the plan</h3><div class="palette" id="palette"></div></div>
       <div class="card"><h3>Size</h3><div id="palSize"></div></div>
       <div class="card" id="selCard"><h3>Selected unit</h3><div id="selBody"></div></div>
+      <div class="card"><h3>Doors &amp; finish</h3><div id="finishRoom"></div></div>
       <div class="card"><h3>Room</h3>
         <div class="row3">
           <div><label class="f" for="rL">Length</label><input type="number" id="rL" min="1000" max="20000" step="10"></div>
@@ -123,7 +133,6 @@ table.info td{padding:4px 0;border-bottom:1px solid var(--line)}table.info td+td
         <p class="hint">All sizes in mm. Length runs along the back wall.</p>
       </div>
       <div class="card"><h3>Units in the room</h3><div class="ulist" id="uList"></div></div>
-      <div class="card"><h3>Finish</h3><div id="finishRoom"></div></div>
     </div>
     <div class="stage">
       <div class="tool">
@@ -148,6 +157,7 @@ table.info td{padding:4px 0;border-bottom:1px solid var(--line)}table.info td+td
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="units-data.js"></script>
 <script src="oven-data.js"></script>
+<script src="doors-data.js"></script>
 <script src="units.js"></script>
 <script src="gl3d.js"></script>
 <script src="app.js"></script>
