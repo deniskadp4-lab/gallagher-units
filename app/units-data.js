@@ -12,9 +12,11 @@
    - Oven base: 600 wide only, always with a hob on top (Denis). Tall fridge housing: 600 wide only.
    - Blind corner: L filler = panel next to the door (default 140) + return at 90 deg (35-40) that the next run butts against.
    - Bifold unit (key tallDisplay): on the worktop, no bottom, lower 500 open; 3-4 doors fold (4: two each way).
-   - L corners (base / wall / larder): Gallagher Corner Unit Calculator (Denis's own tool): depth incl. void
-     base 560 (void 50), wall 300 (void 20), larder 560 (no void); doors and gaps in units.js (cornerCalc).
-     With the wood gutter a 900 x 900 base corner takes two 296 doors. Tall display: up to 1800 wide, 1-4 doors, glass or plain.
+   - Depth and shelves (Denis, 2026-12-16): depth 570 everywhere, shelves 470 everywhere
+     (570 - 470 - 18 solid back = 82 void); bin unit 505 inside (void 47). Oven base, tall oven and
+     tall fridge housings keep their own voids so the appliances fit.
+   - L corners (base / wall / larder): door formulas from the Gallagher Corner Unit Calculator (Denis's own
+     tool) in units.js (cornerCalc), with the carcass depth 570 (wall 300, void 20). Tall display: up to 1800 wide, 1-4 doors, glass or plain.
    hFixed: only the listed heights; dFixed: depth cannot be changed. */
 const TALL_H = [1965, 2145, 2150, 2155];
 const WALL_HS = [575, 720, 900], WALL_H = [575, 900, 720];
@@ -22,37 +24,39 @@ const BASE = {group:'Base units', layer:'base', d:[570,570,570], dFixed:true, h:
 const GOLA = {group:'Gola units', layer:'base', d:[570,570,570], dFixed:true, h:[755,755,755], hStd:[755], hFixed:true, gola:'h',
   note:'Gola (handleless): Springhill Gola grid, base 755 high, fronts 715 under the Gola channel. No handles. Profile colour follows the handle colour (Copper = Brass, Black = Graphite, Chrome = Aluminium).'};
 window.UNITS = {
-  base:        Object.assign({}, BASE, {label:'Base unit',              w:[150,1000,600], rvoid:52}),
-  drawer:      Object.assign({}, BASE, {label:'Drawer unit',            w:[150,1000,600], h:[360,720,720], hStd:[360,720], rvoid:52, dl:true,
+  base:        Object.assign({}, BASE, {label:'Base unit',              w:[150,1000,600], rvoid:82}),
+  drawer:      Object.assign({}, BASE, {label:'Drawer unit',            w:[150,1000,600], h:[360,720,720], hStd:[360,720], rvoid:82, dl:true,
                 note:'Front layouts: Springhill kitchen grid standard sizes. A 360 drawer unit takes one 355 drawer.'}),
-  hob:         Object.assign({}, BASE, {label:'Hob unit',               w:[150,1000,600], rvoid:52, dl:true,
+  hob:         Object.assign({}, BASE, {label:'Hob unit',               w:[150,1000,600], rvoid:82, dl:true,
                 note:'Sheetwise has no separate hob unit: drawer unit with the hob shown on the worktop.'}),
-  sink:        Object.assign({}, BASE, {label:'Sink unit',              w:[300,1000,600], rvoid:52}),
+  sink:        Object.assign({}, BASE, {label:'Sink unit',              w:[300,1000,600], rvoid:82}),
+  binUnit:     Object.assign({}, BASE, {label:'Bin unit',               w:[150,1000,600], rvoid:47,
+                note:'Pull-out bin: 505 inside depth (570 − 505 − 18 solid back = 47 void).'}),
   ovenBase:    Object.assign({}, BASE, {label:'Oven base',              w:[600,600,600], rvoid:12}),
-  cornerBase:  Object.assign({}, BASE, {label:'Base corner unit (L)',   w:[850,1300,900], w2:[850,1300,900], w2Label:'Second width', d:[560,560,560], rvoid:50, L:true, note:'Sizes from the Gallagher Corner Unit Calculator: 180° (crocodile) hinges, gutter between the doors (none, or door material fixed to the door on top).'}),
+  cornerBase:  Object.assign({}, BASE, {label:'Base corner unit (L)',   w:[850,1300,900], w2:[850,1300,900], w2Label:'Second width', rvoid:82, L:true, note:'Sizes from the Gallagher Corner Unit Calculator: 180° (crocodile) hinges, gutter between the doors (none, or door material fixed to the door on top).'}),
   blindCorner: Object.assign({}, BASE, {label:'Blind corner base unit', w:[800,1300,1000], w2:[300,700,495], w2Label:'Door width', rvoid:82, blind:true, fil:[0,150,40], pnl:[0,300,140]}),
   wall:        {label:'Wall unit',              group:'Wall units', layer:'wall', w:[150,1000,600], d:[180,400,300], h:WALL_H, hStd:WALL_HS, hFixed:true, rvoid:5},
   cornerWall:  {label:'Wall corner unit (L)',   group:'Wall units', layer:'wall', w:[600,900,600], w2:[600,900,600], w2Label:'Second width', d:[200,400,300], h:WALL_H, hStd:WALL_HS, hFixed:true, rvoid:20, L:true, note:'Sizes from the Gallagher Corner Unit Calculator: 180° (crocodile) hinges, gutter between the doors (none, or door material fixed to the door on top).'},
   shallowWall: {label:'Shallow wall unit',      group:'Wall units', layer:'wall', w:[300,1000,450], d:[120,250,180], h:WALL_H, hStd:WALL_HS, hFixed:true, rvoid:5},
   topBox:      {label:'Top box',                group:'Wall units', layer:'wall', w:[300,1000,600], d:[250,600,300], h:[200,700,360],   hStd:[290,300,355,360,460,480,500,502], rvoid:5},
-  tallLarder:  {label:'Tall larder',            group:'Tall units', layer:'tall', w:[300,1000,600], d:[300,700,570], h:[1965,2155,2145], hStd:TALL_H, hFixed:true, rvoid:27, ovenH:true, doorSel:3},
+  tallLarder:  {label:'Tall larder',            group:'Tall units', layer:'tall', w:[300,1000,600], d:[300,700,570], h:[1965,2155,2145], hStd:TALL_H, hFixed:true, rvoid:82, ovenH:true, doorSel:3},
   tallFridge:  {label:'Tall fridge housing',    group:'Tall units', layer:'tall', w:[600,600,600], d:[300,700,570], h:[1965,2155,2145], hStd:TALL_H, hFixed:true, rvoid:27, ovenH:true, doorSel:2},
   tallOven:    {label:'Tall oven housing',      group:'Tall units', layer:'tall', w:[300,1000,600], d:[300,700,570], h:[1965,2155,2145], hStd:TALL_H, hFixed:true, rvoid:27, ovenH:true, oven:true,
                 note:'Exact oven / micro / drawer layouts for the workshop are in the Oven tall units section.'},
-  cornerLarder:{label:'Larder corner unit (L)', group:'Tall units', layer:'tall', w:[850,1300,900], w2:[850,1300,900], w2Label:'Second width', d:[560,560,560], dFixed:true, h:[1965,2155,2150], hStd:TALL_H, hFixed:true, rvoid:0, ovenH:true, L:true,
-                note:'Sizes from the Gallagher Corner Unit Calculator: larder corner 560 deep, no back void, 180° (crocodile) hinges, gutter between the doors (none, or door material fixed to the door on top).'},
+  cornerLarder:{label:'Larder corner unit (L)', group:'Tall units', layer:'tall', w:[850,1300,900], w2:[850,1300,900], w2Label:'Second width', d:[570,570,570], dFixed:true, h:[1965,2155,2150], hStd:TALL_H, hFixed:true, rvoid:82, ovenH:true, L:true,
+                note:'Sizes from the Gallagher Corner Unit Calculator: larder corner 570 deep, shelves 470, 180° (crocodile) hinges, gutter between the doors (none, or door material fixed to the door on top).'},
   tallDisplay: {label:'Bifold unit (on worktop)', group:'Tall units', layer:'counter', w:[300,1800,1000], d:[250,450,300], h:[1000,2400,1400], hStd:[1400], rvoid:5, nd:[1,4,2], gl:[0,1,1],
                 note:'Stands on the worktop, no bottom: open 500 mm full width at the bottom, shelves above. 3 or 4 doors fold like an accordion (bifold).'},
   /* Gola (handleless) units: Springhill Gola grids - base units 755 high with 715 fronts under the
      Gola channel, drawers 340 + 340 or 168 + 168 + 340; wall units standard with the Gola Wall profile
      under them; tall units with the Gola vertical profile. Built like the normal unit named in 'as'. */
-  golaBase:    Object.assign({}, GOLA, {label:'Gola base unit',         as:'base',     w:[150,1000,600], rvoid:52}),
-  golaDrawer:  Object.assign({}, GOLA, {label:'Gola drawer unit',       as:'drawer',   w:[150,1000,600], rvoid:52, dl:true}),
-  golaSink:    Object.assign({}, GOLA, {label:'Gola sink unit',         as:'sink',     w:[300,1000,600], rvoid:52}),
+  golaBase:    Object.assign({}, GOLA, {label:'Gola base unit',         as:'base',     w:[150,1000,600], rvoid:82}),
+  golaDrawer:  Object.assign({}, GOLA, {label:'Gola drawer unit',       as:'drawer',   w:[150,1000,600], rvoid:82, dl:true}),
+  golaSink:    Object.assign({}, GOLA, {label:'Gola sink unit',         as:'sink',     w:[300,1000,600], rvoid:82}),
   golaOvenBase:Object.assign({}, GOLA, {label:'Gola oven base',         as:'ovenBase', w:[600,600,600],  rvoid:12, note:GOLA.note + ' Oven under the channel, 110 filler below it.'}),
   golaWall:    {label:'Gola wall unit',  group:GOLA.group, layer:'wall', as:'wall', gola:'w', w:[150,1000,600], d:[180,400,300], h:WALL_H, hStd:WALL_HS, hFixed:true, rvoid:5,
                 note:'Wall unit with the Gola Wall profile (19.6 × 27) under it, no handles. Profile colour follows the handle colour (Copper = Brass, Black = Graphite, Chrome = Aluminium).'},
-  golaTall:    {label:'Gola tall larder', group:GOLA.group, layer:'tall', as:'tallLarder', gola:'v', w:[300,600,600], d:[300,700,570], h:[1965,2155,2145], hStd:TALL_H, hFixed:true, rvoid:27, ovenH:true, doorSel:3,
+  golaTall:    {label:'Gola tall larder', group:GOLA.group, layer:'tall', as:'tallLarder', gola:'v', w:[300,600,600], d:[300,700,570], h:[1965,2155,2145], hStd:TALL_H, hFixed:true, rvoid:82, ovenH:true, doorSel:3,
                 note:'Tall larder with the Gola vertical profile on the opening side, no handles. Door heights as the tall larder.'},
   /* free-standing appliance, not a Gallagher unit: typical American fridge freezer
      (retail specs 2026: about 912 wide, 1780-1830 high, 700-735 deep). Stands on the floor, no plinth. */

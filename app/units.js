@@ -168,6 +168,8 @@ function fronts(u){
       add(across(2, W-2, 0, top, 'door', 'top', nDoors(W))); break;
     case 'drawer': case 'hob':
       add(drawerFronts(u)); break;
+    case 'binUnit':                     // one full-height pull-out front
+      add(across(2, W-2, 0, top, 'drw', 'rail', 1)); break;
     case 'ovenBase': {
       const ov = Math.min(585, top - 100);
       add(across(2, W-2, top-ov, ov, 'oven', 'none', 1));
