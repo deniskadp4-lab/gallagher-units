@@ -1,0 +1,10 @@
+{
+  "_note": "Standard front HEIGHTS in mm (width 596 for a 600 carcass). Sources: OS Doors 2024 brochure p.36 (5G vinyl), Uform 2024 brochure, Springhill Collection Product Catalogue 2025 (in /source). Softline Panels: sizes not public - ask Denis for their price list.",
+  "OS_Doors": [115,140,175,215,283,355,415,450,500,535,570,650,715,895,980,1060,1245,1495,1595,1735],
+  "Uform": [115,140,175,283,355,450,495,570,645,715,825,895,980,1060,1245,1425,1965],
+  "Springhill": [140,175,283,355,450,490,571,632,715,830,900,1060,1245,1430],
+  "Springhill_tall_doors": [1965,2150],
+  "Springhill_filler": "110 x 596",
+  "Springhill_rail_widths_mm": "varies by range: 35, 60, 80, 90, 92, 102 (see catalogue per range)",
+  "near_matches": {"Springhill 571": "OS/Uform 570", "Springhill 900": "OS/Uform 895", "Springhill 490": "Uform 495 / OS 500", "Springhill only": [632,830,1430]}
+}

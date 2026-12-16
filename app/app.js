@@ -1,0 +1,603 @@
+(function(){
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = v => Number.isInteger(v) ? String(v) : String(Math.round(v*10)/10);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const KEY = 'gkUnits1';
+
+/* ---------- state ---------- */
+const DEF = {
+  tab:'units',
+  S:{style:'shaker', door:'sage', handleType:'bar', handle:'brass', worktop:'quartzW', carcass:'cambrian', wall:'cream', floor:'oak', wt:40, plinth:150, wallAuto:true, wallTop:2295},
+  room:{L:4000, W:3000, H:2400},
+  cat:{t:'base', sz:{}},
+  units:null, sel:null, vm:'both', seq:1
+};
+let st = JSON.parse(JSON.stringify(DEF));
+try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) st = Object.assign(st, s, {S:Object.assign({}, DEF.S, s.S), room:Object.assign({}, DEF.room, s.room)}); } catch(e){}
+let saveT = 0;
+const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch(e){} }, 250); };
+const S = () => st.S;
+function toast(t, ms){ const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), ms || 2200); }
+
+/* sizes of a type in the catalogue (what "Add" uses) */
+function catSize(t){
+  const d = UNITS[t], s = st.cat.sz[t] || {};
+  const o = {t, W: s.W ?? d.w[2], H: s.H ?? d.h[2], D: s.D ?? d.d[2], W2: d.w2 ? (s.W2 ?? d.w2[2]) : undefined};
+  if (d.fil) o.fil = s.fil ?? d.fil[2];
+  if (d.pnl) o.pnl = s.pnl ?? d.pnl[2];
+  if (d.oven){ o.oven = s.oven; o.ovenKind = s.ovenKind; }
+  if (d.doorSel) o.doors = s.doors;
+  if (d.nd){ o.nd = s.nd; o.gl = s.gl ?? d.gl[2]; }
+  return fixSize(o);
+}
+/* keep sizes inside the rules: fixed heights only from the list, fixed depth, widths in range */
+function fixSize(u){
+  const d = UNITS[u.t];
+  u.W = clamp(u.W, d.w[0], d.w[1]); if (d.w2 && u.W2 != null) u.W2 = clamp(u.W2, d.w2[0], d.w2[1]);
+  if (d.hFixed && !d.hStd.includes(u.H)) u.H = d.h[2];
+  if (d.dFixed) u.D = d.d[2];
+  return u;
+}
+/* the line the wall units finish on: the top of the tall units (same height as in Oven tall units) */
+function wallLine(){
+  if (!S().wallAuto) return S().wallTop;
+  const t = units().filter(u => UNITS[u.t].ovenH).map(u => S().plinth + u.H);
+  return t.length ? Math.max(...t) : S().plinth + UNITS.tallLarder.h[2];
+}
+function elevOf(u){
+  const d = UNITS[u.t];
+  if (d.layer == 'counter') return S().plinth + 720 + S().wt;     // stands on the worktop of a 720 base unit
+  if (d.layer == 'floor') return 0;                                 // free-standing appliance on its own feet
+  if (d.layer != 'wall') return S().plinth;
+  if (u.ey != null) return u.ey;
+  return Math.min(wallLine(), st.room.H) - u.H;
+}
+function prep(u){ u.elev = elevOf(u); return u; }
+/* vertical range a unit takes, with plinth and worktop */
+function yRange(u){ const d = UNITS[u.t]; prep(u);
+  return (d.layer == 'wall' || d.layer == 'counter' || d.layer == 'floor') ? [u.elev, u.elev + u.H] :[0, u.elev + u.H + (d.layer == 'base' ? S().wt : 0)]; }
+
+/* ---------- tabs ---------- */
+function setTab(t){
+  st.tab = t; save();
+  document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab == t));
+  document.querySelectorAll('main > section').forEach(s => s.classList.toggle('on', s.id == t));
+  if (t == 'room'){ ensureView(); redrawRoom(true); }
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
+
+/* ---------- finish controls (shared) ---------- */
+function finishHTML(){
+  const C = GU.COLORS, s = S();
+  const sel = (id, obj, v) => `<select data-fin="${id}">` + Object.entries(obj).map(([k,[n]]) => `<option value="${k}" ${k==v?'selected':''}>${esc(n)}</option>`).join('') + '</select>';
+  return `<div class="row"><div><label class="f">Door style</label><select data-fin="style">${[['shaker','Shaker'],['slim','Slim shaker'],['slab','Slab']].map(([k,n])=>`<option value="${k}" ${k==s.style?'selected':''}>${n}</option>`).join('')}</select></div>
+    <div><label class="f">Door colour</label>${sel('door', C.door, s.door)}</div>
+    <div><label class="f">Handle</label><select data-fin="handleType">${[['bar','Bar'],['knob','Knob'],['none','None']].map(([k,n])=>`<option value="${k}" ${k==s.handleType?'selected':''}>${n}</option>`).join('')}</select></div>
+    <div><label class="f">Handle colour</label>${sel('handle', C.handle, s.handle)}</div>
+    <div><label class="f">Worktop</label>${sel('worktop', C.worktop, s.worktop)}</div>
+    <div><label class="f">Carcass</label>${sel('carcass', C.carcass, s.carcass)}</div>
+    <div><label class="f">Walls</label>${sel('wall', C.wall, s.wall)}</div>
+    <div><label class="f">Floor</label>${sel('floor', C.floor, s.floor)}</div></div>`;
+}
+document.addEventListener('change', e => {
+  const k = e.target.dataset && e.target.dataset.fin; if (!k) return;
+  S()[k] = e.target.value; save();
+  document.querySelectorAll('[data-fin="'+k+'"]').forEach(x => { if (x != e.target) x.value = e.target.value; });
+  renderCat(); redrawRoom(true);
+});
+
+/* ---------- units catalogue ---------- */
+function renderTypes(){
+  let h = '', g = '';
+  Object.entries(UNITS).forEach(([k, d]) => {
+    if (d.group != g){ g = d.group; h += `<h4>${esc(g)}</h4>`; }
+    h += `<button data-t="${k}" aria-pressed="${k == st.cat.t}">${esc(d.label)}</button>`;
+  });
+  $('typeList').innerHTML = h;
+  $('typeList').querySelectorAll('button').forEach(b => b.onclick = () => { st.cat.t = b.dataset.t; save(); renderTypes(); renderCat(); });
+}
+function sizeControls(t, sz, scope){
+  const d = UNITS[t];
+  const chips = (field, list, v) => list.map(x => `<button class="chip" data-${scope}="${field}" data-v="${x}" aria-pressed="${x == v}">${x}</button>`).join('');
+  const quickW = [300,400,450,500,600,800,900,1000].filter(x => x >= d.w[0] && x <= d.w[1]);
+  const hLabel = d.ovenH ? 'Height — as in Oven tall units (+ legs)' : d.hFixed ? 'Height' : d.layer == 'floor' ? 'Height — typical models' : 'Height — Sheetwise standard heights';
+  let h = `<label class="f">${hLabel}</label><div class="chips">${chips('H', d.hStd, sz.H)}</div>`;
+  if (d.hFixed && d.dFixed) h += `<p class="hint">Depth ${d.d[2]} mm (fixed).</p>`;
+  else h += `<div class="row">${d.hFixed ? `<div><label class="f">Depth</label><p class="hint" style="margin:6px 0 0">${d.dFixed ? d.d[2] + ' mm (fixed)' : ''}</p></div>` :
+      `<div><label class="f" for="${scope}H">Other height (${d.h[0]}–${d.h[1]})</label><input type="number" id="${scope}H" data-${scope}="H" min="${d.h[0]}" max="${d.h[1]}" step="1" value="${sz.H}"></div>`}
+    ${d.dFixed ? '' : `<div><label class="f" for="${scope}D">Depth (${d.d[0]}–${d.d[1]})</label><input type="number" id="${scope}D" data-${scope}="D" min="${d.d[0]}" max="${d.d[1]}" step="1" value="${sz.D}"></div>`}</div>
+    ${d.dFixed ? '' : `<div class="chips" style="margin-top:5px"><span class="hint" style="margin:0 4px 0 0">Standard depth:</span>${chips('D', [d.d[2]], sz.D)}</div>`}`;
+  if (d.w[0] == d.w[1]) h += `<p class="hint">Width ${d.w[0]} mm (fixed).</p>`;
+  else h += `
+    <label class="f" for="${scope}W">Width (${d.w[0]}–${d.w[1]})</label><input type="number" id="${scope}W" data-${scope}="W" min="${d.w[0]}" max="${d.w[1]}" step="1" value="${sz.W}">
+    <div class="chips" style="margin-top:5px">${chips('W', quickW, sz.W)}</div>`;
+  if (d.w2) h += `<label class="f" for="${scope}W2">${esc(d.w2Label)} (${d.w2[0]}–${d.w2[1]})</label><input type="number" id="${scope}W2" data-${scope}="W2" min="${d.w2[0]}" max="${d.w2[1]}" step="1" value="${sz.W2}">`;
+  if (d.L){
+    // the doors and the unit sizes go together: type either one
+    const o = GU.CORNER_OFF + sz.D, a = d.w.map(v => v - o), b = d.w2.map(v => v - o);
+    h += `<div class="row"><div><label class="f" for="${scope}dA">Door, first leg (${a[0]}–${a[1]})</label><input type="number" id="${scope}dA" data-${scope}="dA" min="${a[0]}" max="${a[1]}" step="1" value="${GU.cornerDoor(sz, sz.W)}"></div>
+      <div><label class="f" for="${scope}dB">Door, second leg (${b[0]}–${b[1]})</label><input type="number" id="${scope}dB" data-${scope}="dB" min="${b[0]}" max="${b[1]}" step="1" value="${GU.cornerDoor(sz, sz.W2)}"></div></div>
+      <p class="hint">Door = leg width − depth ${sz.D} − ${GU.CORNER_OFF} (900 × 900 → two 296 doors). Type a door and the unit follows.</p>`;
+  }
+  if (d.nd){
+    const n = GU.displayDoors(sz);
+    h += `<label class="f">Doors</label><div class="chips">${chips('nd', [1,2,3,4], n)}</div>
+      <label class="f">Glass</label><div class="chips"><button class="chip" data-${scope}="gl" data-v="1" aria-pressed="${sz.gl !== 0}">Glass doors</button><button class="chip" data-${scope}="gl" data-v="0" aria-pressed="${sz.gl === 0}">Plain doors</button></div>
+      <p class="hint">${n} door${n > 1 ? 's' : ''}, ${Math.round((sz.W - 4 - GU.G*(n - 1))/n)} mm each.</p>`;
+  }
+  if (d.pnl) h += `<label class="f" for="${scope}pnl">Panel next to the door (${d.pnl[0]}–${d.pnl[1]})</label><input type="number" id="${scope}pnl" data-${scope}="pnl" min="${d.pnl[0]}" max="${d.pnl[1]}" step="1" value="${sz.pnl}">`;
+  if (d.fil) h += `<label class="f" for="${scope}fil">Return filler at 90° (${d.fil[0]}–${d.fil[1]}, usually 35–40)</label><input type="number" id="${scope}fil" data-${scope}="fil" min="${d.fil[0]}" max="${d.fil[1]}" step="1" value="${sz.fil}">
+    ${d.pnl ? `<p class="hint">L filler: panel ${sz.pnl} in the front + return ${sz.fil} at 90°. The first unit of the other run butts against the return, so the doors and handles clear each other.</p>` : ''}`;
+  if (d.oven){
+    const L = (window.OVEN_UNITS || []).filter(o => o.H == sz.H), cur = GU.ovenOf(sz);
+    if (cur){
+      const kinds = [...new Set(L.map(GU.ovenKind))], ck = GU.ovenKind(cur);
+      h += `<label class="f" for="${scope}ovk">Oven — from Oven tall units (${sz.H})</label><select id="${scope}ovk" data-${scope}="ovenKind">${kinds.map(k => `<option ${k == ck ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select>
+        <label class="f" for="${scope}ovu">Unit layout</label><select id="${scope}ovu" data-${scope}="oven">${L.filter(o => GU.ovenKind(o) == ck).map(o => `<option value="${esc(o.id)}" ${o.id == cur.id ? 'selected' : ''}>${esc(GU.ovenLabel(o))}</option>`).join('')}</select>`;
+    }
+  }
+  if (d.doorSel){
+    const L = GU.doorOptions(sz), cur = GU.doorsOf(sz);
+    if (cur) h += `<label class="f" for="${scope}drs">Door heights, top → bottom (standard door sizes)</label><select id="${scope}drs" data-${scope}="doors">${L.map(o => `<option value="${GU.doorKey(o)}" ${o == cur ? 'selected' : ''}>${esc(GU.doorLabel(o))}</option>`).join('')}</select>`;
+  }
+  if (!d.hStd.includes(sz.H)) h += `<p class="warn">${sz.H} is not one of the standard heights.</p>`;
+  return h;
+}
+function bindSize(root, scope, get, set){
+  root.querySelectorAll(`[data-${scope}]`).forEach(el => {
+    const f = el.dataset[scope];
+    if (f == 'oven'){ el.onchange = () => { const o = OVEN_UNITS.find(x => x.id == el.value); set('oven', el.value); set('ovenKind', GU.ovenKind(o)); }; return; }
+    if (f == 'doors'){ el.onchange = () => set('doors', el.value); return; }
+    if (f == 'ovenKind'){ el.onchange = () => { const g = get(), o = OVEN_UNITS.find(x => x.H == g.H && GU.ovenKind(x) == el.value); set('ovenKind', el.value); if (o) set('oven', o.id); }; return; }
+    if (f == 'dA' || f == 'dB'){ el.onchange = () => { const g = get(), d = UNITS[g.t], k = f == 'dA' ? 'W' : 'W2', r = k == 'W' ? d.w : d.w2;
+      set(k, Math.round(clamp((+el.value || 0) + g.D + GU.CORNER_OFF, r[0], r[1]))); }; return; }
+    const apply = v => { const d = UNITS[get().t], r = f == 'W2' ? d.w2 : d[f] || d[f.toLowerCase()]; v = Math.round(clamp(v === '' || isNaN(+v) ? r[2] : +v, r[0], r[1])); set(f, v); };
+    if (el.tagName == 'BUTTON') el.onclick = () => apply(el.dataset.v);
+    else el.onchange = () => apply(el.value);
+  });
+}
+function renderCat(){
+  const t = st.cat.t, d = UNITS[t], sz = catSize(t);
+  const u = prep(Object.assign({t, r:0, x:0, z:0}, sz));
+  const shelf = sz.D - d.rvoid - 18;
+  $('catMain').innerHTML = `<h2>${esc(d.label)}</h2>
+   <div style="display:flex;flex-direction:column;gap:14px">
+    <div class="card"><h3>Size</h3>${sizeControls(t, sz, 'cat')}
+      <div class="btns" style="margin-top:12px"><button class="btn" id="catAdd">+ Add to room</button></div></div>
+    <div class="card"><h3>Carcass</h3><table class="info">
+      <tr><td>Width</td><td>${sz.W}${d.w2 ? ' + ' + sz.W2 + (d.L ? '' : ' door') : ''} mm</td></tr>
+      <tr><td>Height</td><td>${sz.H} mm</td></tr><tr><td>Depth</td><td>${sz.D} mm</td></tr>
+      <tr><td>Rear void</td><td>${d.rvoid} mm</td></tr><tr><td>Shelf depth</td><td>${shelf} mm</td></tr>
+      ${d.layer == 'base' || d.layer == 'tall' ? `<tr><td>On legs / plinth</td><td>${S().plinth} mm</td></tr>` : ''}
+      ${d.layer == 'floor' ? `<tr><td>Stands on</td><td>the floor, own feet (no plinth)</td></tr>` : ''}
+      ${d.layer == 'counter' ? `<tr><td>Stands on</td><td>the worktop (no plinth)</td></tr>` : ''}
+      ${d.fil ? `<tr><td>Filler next to the door</td><td>${sz.fil} mm</td></tr>` : ''}</table>
+      <p class="hint">Sizes: ${esc(UNIT_SOURCE)}. Front layout in the drawing is for the look only.</p>
+      ${d.note ? `<p class="hint">${esc(d.note)}</p>` : ''}</div>
+    <div class="card"><h3>Finish</h3>${finishHTML()}</div>
+   </div>
+   <div class="draw"><div class="chips" id="catView">${[['draw','Drawing'],['fronts','3D'],['bare','3D without fronts'],['open','3D doors open']]
+      .map(([k, l]) => `<button class="chip" data-cv="${k}" aria-pressed="${(st.cat.view || 'draw') == k}">${l}</button>`).join('')}</div>
+     <div id="catDraw" style="width:100%">${(st.cat.view || 'draw') == 'draw' ? GU.elevationSVG(u, S()) : ''}</div></div>`;
+  bindSize($('catMain'), 'cat', () => catSize(t),(f, v) => { st.cat.sz[t] = Object.assign(catSize(t), {[f]:v}); save(); renderCat(); });
+  $('catAdd').onclick = () => { addUnit(t); setTab('room'); };
+  document.querySelectorAll('#catView .chip').forEach(b => b.onclick = () => { st.cat.view = b.dataset.cv; save(); renderCat(); });
+  if ((st.cat.view || 'draw') != 'draw') cat3D(u);
+}
+
+/* ---------- units: one unit in 3D (with fronts, without fronts, doors open) ---------- */
+let catView = null, catCv = null, catKey = '';
+function cat3D(u){
+  if (!catCv){
+    catCv = document.createElement('canvas');
+    try { catView = new GL3D.View3D(catCv); } catch(err){ console.error(err); catView = null; }
+    if (catView) bindCat3D();
+  }
+  if (!catView){ $('catDraw').innerHTML = '<p class="hint">3D is not available on this computer (WebGL is off).</p>'; return; }
+  $('catDraw').appendChild(catCv);
+  const mode = st.cat.view, s = Object.assign({}, S(), {open: mode == 'open', bare: mode == 'bare'});
+  const b = GU.parts(u, s), d = UNITS[u.t], L = !!d.L, ex = u.W, ez = L ? u.W2 : u.D, y0 = Math.min(0, ...b.map(q => q.y0));
+  const pad = 400;
+  catView.setGroup('floor', [{x0:-pad, x1:ex + pad, y0:y0 - 20, y1:y0, z0:-pad, z1:ez + pad + 600, c:'#e4ddd0'}], e => e[1] > y0);
+  catView.setGroup('wall', [{x0:-pad, x1:ex + pad, y0:y0, y1:Math.max(...b.map(q => q.y1)) + 200, z0:-20, z1:0, c:'#efe9df'}], e => e[2] > 0);
+  if (L) catView.setGroup('wall2', [{x0:-20, x1:0, y0:y0, y1:Math.max(...b.map(q => q.y1)) + 200, z0:-20, z1:ez + pad, c:'#efe9df'}], e => e[0] > 0);
+  else catView.setGroup('wall2', []);
+  catView.setGroup('unit', b);
+  catView.setLines('edges', b.filter(q => /front|top|carcass|plinth|app/.test(q.tag)), null, true);
+  // keep the camera when only the mode changes; frame the unit when it is another unit or size
+  const key = [u.t, u.W, u.W2, u.H, u.D].join();
+  if (key != catKey){
+    catKey = key; const big = Math.max(ex, ez, u.H - y0);
+    // from the front right: most single doors hang on the left, so they open out of the way
+    Object.assign(catView.cam, {yaw:L ? 0.78 : 0.45, pitch:0.28, dist:big * 1.55 + 500, target:[ex/2, (u.H + y0)/2, ez/2 + (L ? 0 : 150)]});
+  }
+  requestAnimationFrame(() => catView.render());
+}
+function bindCat3D(){
+  let drag = null;
+  catCv.addEventListener('pointerdown', e => { drag = {x:e.clientX, y:e.clientY, yaw:catView.cam.yaw, pitch:catView.cam.pitch}; catCv.setPointerCapture(e.pointerId); });
+  catCv.addEventListener('pointermove', e => { if (!drag) return;
+    catView.cam.yaw = drag.yaw - (e.clientX - drag.x) * .008;
+    catView.cam.pitch = clamp(drag.pitch + (e.clientY - drag.y) * .006, -0.2, 1.5); catView.render(); });
+  catCv.addEventListener('pointerup', () => drag = null);
+  catCv.addEventListener('wheel', e => { e.preventDefault(); catView.cam.dist = clamp(catView.cam.dist * (e.deltaY > 0 ? 1.1 : 0.9), 600, 20000); catView.render(); }, {passive:false});
+  window.addEventListener('resize', () => { if (catCv.isConnected) catView.render(); });
+}
+
+/* ---------- room: units ---------- */
+const units = () => st.units || (st.units = []);
+const byId = id => units().find(u => u.id == id);
+function addUnit(t, opt){
+  const sz = catSize(t), d = UNITS[t];
+  const u = Object.assign({id:st.seq++, t, r:0, x:0, z:0}, sz, opt || {});
+  if (!opt) findSpot(prep(u));
+  units().push(prep(u)); st.sel = u.id; save(); redrawRoom(true);
+  toast(`${d.label} ${u.W} added`);
+  return u;
+}
+const bboxOf = u => GU.bbox(prep(u));
+function collides(u){
+  return units().some(o => o != u && overlapY(o, u) &&
+    GU.footprint(o).some(p => GU.footprint(u).some(q => p.x0 < q.x1 - 1 && q.x0 < p.x1 - 1 && p.z0 < q.z1 - 1 && q.z0 < p.z1 - 1)));
+}
+/* first free place along the back wall, then the left and the right wall, else the middle.
+   For every rotation u.x / u.z is the corner of the unit's plan box nearest the back-left. */
+function findSpot(u){
+  const R = st.room, step = 10;
+  // a unit that stands on the worktop looks for a free place above a base unit first
+  if (UNITS[u.t].layer == 'counter'){
+    const r0 = u.r, x0 = u.x, z0 = u.z;
+    for (const o of units()){
+      if (UNITS[o.t].layer != 'base' || UNITS[o.t].L) continue;
+      const ob = bboxOf(o); u.r = o.r;
+      const b = bboxOf(u), ex = b.x1 - b.x0, ez = b.z1 - b.z0, along = o.r % 2 == 0;
+      if ((along ? ex : ez) > (along ? ob.x1 - ob.x0 : ob.z1 - ob.z0) + 1) continue;
+      moveTo(u, o.r == 1 ? ob.x1 - ex : ob.x0, o.r == 2 ? ob.z1 - ez : ob.z0, false);
+      if (!collides(u)) return;
+    }
+    u.r = r0; u.x = x0; u.z = z0;
+  }
+  for (const r of [0, 3, 1]){
+    u.r = r; const b = bboxOf(u), ex = b.x1 - b.x0, ez = b.z1 - b.z0;
+    const run = r == 0 ? R.L - ex : R.W - ez;
+    for (let a = 0; a <= run; a += step){
+      if (r == 0){ u.x = a; u.z = 0; } else { u.x = r == 3 ? 0 : R.L - ex; u.z = a; }
+      if (!collides(u)) return;
+    }
+  }
+  u.r = 0; const b = bboxOf(u);
+  u.x = Math.round(R.L/2 - (b.x1 - b.x0)/2); u.z = Math.round(R.W/2 - (b.z1 - b.z0)/2);
+}
+function overlapY(a, b){ const A = yRange(a), B = yRange(b); return A[0] < B[1] - 1 && B[0] < A[1] - 1; }
+function clashes(){
+  const out = new Set(), U = units();
+  for (let i=0;i<U.length;i++) for (let j=i+1;j<U.length;j++){
+    const a = U[i], b = U[j]; if (!overlapY(a, b)) continue;
+    const hit = GU.footprint(a).some(p => GU.footprint(b).some(q => p.x0 < q.x1 - 1 && q.x0 < p.x1 - 1 && p.z0 < q.z1 - 1 && q.z0 < p.z1 - 1));
+    if (hit){ out.add(a.id); out.add(b.id); }
+  }
+  U.forEach(u => { const b = bboxOf(u); if (b.x0 < -1 || b.z0 < -1 || b.x1 > st.room.L + 1 || b.z1 > st.room.W + 1 || yRange(u)[1] > st.room.H + 1) out.add(u.id); });
+  return out;
+}
+/* move a unit so its bbox starts at (bx, bz); snap to walls and to its neighbours */
+function moveTo(u, bx, bz, autoRot){
+  const R = st.room, T = 80;
+  const place = () => { const b = bboxOf(u); u.x += bx - b.x0; u.z += bz - b.z0; };
+  place();
+  if (autoRot && !UNITS[u.t].L){
+    const b = bboxOf(u), cx = (b.x0 + b.x1)/2, cz = (b.z0 + b.z1)/2;
+    const ds = [[cz,0],[R.L - cx,1],[R.W - cz,2],[cx,3]].sort((a,b) => a[0] - b[0]);
+    if (ds[0][0] < u.D + 250 && u.r != ds[0][1]){
+      u.r = ds[0][1]; const n = bboxOf(u); bx = cx - (n.x1 - n.x0)/2; bz = cz - (n.z1 - n.z0)/2; place();
+    }
+  }
+  let b = bboxOf(u), dx = 0, dz = 0;
+  if (Math.abs(b.x0) < T) dx = -b.x0; else if (Math.abs(R.L - b.x1) < T) dx = R.L - b.x1;
+  if (Math.abs(b.z0) < T) dz = -b.z0; else if (Math.abs(R.W - b.z1) < T) dz = R.W - b.z1;
+  units().forEach(o => {
+    if (o == u || !overlapY(o, u)) return; const ob = bboxOf(o);
+    if (b.z0 < ob.z1 && b.z1 > ob.z0){
+      if (Math.abs(b.x0 - ob.x1) < T) dx = ob.x1 - b.x0; else if (Math.abs(b.x1 - ob.x0) < T) dx = ob.x0 - b.x1;
+    }
+    if (b.x0 < ob.x1 && b.x1 > ob.x0){
+      if (Math.abs(b.z0 - ob.z1) < T) dz = ob.z1 - b.z0; else if (Math.abs(b.z1 - ob.z0) < T) dz = ob.z0 - b.z1;
+    }
+  });
+  u.x = Math.round(u.x + dx); u.z = Math.round(u.z + dz);
+  // never leave the room
+  b = bboxOf(u);
+  if (b.x1 - b.x0 <= R.L){ if (b.x0 < 0) u.x -= b.x0; else if (b.x1 > R.L) u.x -= b.x1 - R.L; }
+  if (b.z1 - b.z0 <= R.W){ if (b.z0 < 0) u.z -= b.z0; else if (b.z1 > R.W) u.z -= b.z1 - R.W; }
+}
+function rotate(u){
+  const b = bboxOf(u), cx = (b.x0 + b.x1)/2, cz = (b.z0 + b.z1)/2;
+  u.r = (u.r + 1) & 3; const n = bboxOf(u);
+  moveTo(u, cx - (n.x1 - n.x0)/2, cz - (n.z1 - n.z0)/2, false);
+}
+function removeSel(){ if (st.sel == null) return; st.units = units().filter(u => u.id != st.sel); st.sel = null; save(); redrawRoom(true); }
+
+/* ---------- room: side panels ---------- */
+function renderPalette(){
+  let h = '', g = '';
+  Object.entries(UNITS).forEach(([k, d]) => {
+    if (d.group != g){ g = d.group; h += `<h4>${esc(g)}</h4>`; }
+    const s = catSize(k); h += `<button data-add="${k}" title="${esc(d.label)} ${s.W} × ${s.H} × ${s.D}">${esc(d.label.replace(/ unit$/,''))} <span class="hint">${s.W}</span></button>`;
+  });
+  $('palette').innerHTML = h;
+  $('palette').querySelectorAll('button').forEach(b => b.onclick = () => addUnit(b.dataset.add));
+}
+function renderSel(){
+  const u = byId(st.sel), box = $('selBody');
+  if (!u){ box.innerHTML = '<p class="hint" style="margin:0">Click a unit in the plan or in 3D.</p>'; return; }
+  const d = UNITS[u.t], b = bboxOf(u);
+  box.innerHTML = `<b>${esc(d.label)}</b>${sizeControls(u.t, u, 'sel')}
+    ${d.layer == 'wall' ? `<label class="f" for="selY">Bottom of unit from floor</label><input type="number" id="selY" min="0" max="3000" step="10" value="${u.elev}">
+      ${u.ey != null ? `<p class="hint">Moved by hand. <button class="btn ghost small" id="selLine" type="button">Back to the top line</button></p>` : `<p class="hint">Top on the wall-units line (${u.elev + u.H}).</p>`}` : ''}
+    <div class="row"><div><label class="f" for="selX">From left wall</label><input type="number" id="selX" step="1" value="${Math.round(b.x0)}"></div>
+    <div><label class="f" for="selZ">From back wall</label><input type="number" id="selZ" step="1" value="${Math.round(b.z0)}"></div></div>
+    ${u.t == 'amFridge' ? `<div class="btns" style="margin-top:10px"><button class="btn small" id="selTop" type="button">+ Top box above</button></div>` : ''}
+    <div class="btns" style="margin-top:10px"><button class="btn ghost small" id="selRot">Rotate ⟳ (R)</button><button class="btn ghost small" id="selDup">Duplicate</button><button class="btn danger small" id="selDel">Delete</button></div>`;
+  bindSize(box, 'sel', () => u, (f, v) => {
+    const b0 = bboxOf(u); u[f] = v; moveTo(u, b0.x0, b0.z0, false); save(); redrawRoom(true);
+  });
+  if ($('selY')) $('selY').onchange = e => { u.ey = Math.round(+e.target.value || 0); save(); redrawRoom(true); };
+  if ($('selTop')) $('selTop').onclick = () => topBoxOver(u);
+  if ($('selLine')) $('selLine').onclick = () => { delete u.ey; save(); redrawRoom(true); };
+  $('selX').onchange = e => { const b0 = bboxOf(u); u.x += (+e.target.value || 0) - b0.x0; save(); redrawRoom(true); };
+  $('selZ').onchange = e => { const b0 = bboxOf(u); u.z += (+e.target.value || 0) - b0.z0; save(); redrawRoom(true); };
+  $('selRot').onclick = () => { rotate(u); save(); redrawRoom(true); };
+  $('selDup').onclick = () => { const b0 = bboxOf(u); const c = Object.assign({}, u, {id:st.seq++}); units().push(c); moveTo(c, b0.x1, b0.z0, false); st.sel = c.id; save(); redrawRoom(true); };
+  $('selDel').onclick = removeSel;
+}
+function renderList(bad){
+  const U = units();
+  $('uList').innerHTML = U.length ? U.map(u => `<button data-id="${u.id}" aria-pressed="${u.id == st.sel}" class="${bad.has(u.id) ? 'bad' : ''}"><span>${esc(UNITS[u.t].label)}</span><span>${u.W}${u.W2 ? '/' + u.W2 : ''} × ${u.H}</span></button>`).join('')
+    : '<p class="hint" style="margin:0">No units yet.</p>';
+  $('uList').querySelectorAll('button').forEach(b => b.onclick = () => { st.sel = +b.dataset.id; save(); redrawRoom(); });
+  if (bad.size) $('uList').insertAdjacentHTML('beforeend', `<p class="warn">Red: units that overlap or do not fit in the room (walls or ceiling).</p>`);
+}
+function bindRoomInputs(){
+  const map = [['rL', () => st.room, 'L'], ['rW', () => st.room, 'W'], ['rH', () => st.room, 'H'], ['sPl', S, 'plinth'], ['sWt', S, 'wt'], ['sWy', S, 'wallTop']];
+  map.forEach(([id, o, k]) => { const el = $(id); el.value = o()[k];
+    el.onchange = () => { const v = Math.round(clamp(+el.value || 0, +el.min, +el.max)); el.value = v; o()[k] = v; save(); renderCat(); redrawRoom(true); fitCam(false); }; });
+  $('sWa').checked = S().wallAuto;
+  $('sWa').onchange = () => { S().wallAuto = $('sWa').checked; if (!S().wallAuto) S().wallTop = $('sWy').value = wallLine(); save(); redrawRoom(true); };
+  $('finishRoom').innerHTML = finishHTML();
+  document.querySelectorAll('#viewMode .chip').forEach(b => b.onclick = () => { st.vm = b.dataset.vm; save(); applyVM(); });
+  $('exBtn').onclick = () => { if (units().length && !confirm('Replace the units in the room with the example kitchen?')) return; example(); };
+  $('clrBtn').onclick = () => { if (units().length && confirm('Remove all units from the room?')){ st.units = []; st.sel = null; save(); redrawRoom(true); } };
+  $('camFront').onclick = () => { Object.assign(view.cam, {yaw:0, pitch:0.08}); fitCam(true); };
+  $('camPersp').onclick = () => { Object.assign(view.cam, {yaw:-0.55, pitch:0.42}); fitCam(true); };
+  $('openBtn').onclick = toggleOpen;
+  $('openBtn').setAttribute('aria-pressed', !!S().open);
+  $('camTop').onclick =() => { Object.assign(view.cam, {yaw:0, pitch:1.5}); fitCam(true); };
+}
+function toggleOpen(){
+  S().open = !S().open; $('openBtn').setAttribute('aria-pressed', S().open);
+  $('openBtn').textContent = S().open ? 'Close doors' : 'Open doors';
+  if (S().open && st.vm == 'onlyplan'){ st.vm = 'both'; applyVM(); }
+  save(); redrawRoom(true);
+}
+/* a top box over an American fridge: same width, its back on the same wall, top on the wall-units line */
+function topBoxOver(u){
+  const d = UNITS.topBox, room = Math.min(wallLine(), st.room.H) - u.H - 50;        // 50 mm air above the fridge
+  const H = [...d.hStd].reverse().find(h => h <= room) || d.h[0];
+  const c = {id:st.seq++, t:'topBox', W:clamp(u.W, d.w[0], d.w[1]), H, D:d.d[1], r:u.r, x:0, z:0};
+  const p = GU.toWorld(u, (u.W - c.W)/2, 0), q = GU.toWorld(c, 0, 0);
+  c.x = p[0] - q[0]; c.z = p[1] - q[1];     // same rotation: one shared point lines the two up
+  units().push(prep(c)); st.sel = c.id; save(); redrawRoom(true);
+  toast(`Top box ${c.W} × ${c.H} added over the fridge`);
+}
+function applyVM(){
+  $('views').className = 'views' + (st.vm == 'both' ? '' : ' ' + st.vm);
+  document.querySelectorAll('#viewMode .chip').forEach(b => b.setAttribute('aria-pressed', b.dataset.vm == st.vm));
+  dirty = true;
+}
+
+/* ---------- plan view (SVG, from above) ---------- */
+function renderPlan(bad){
+  const R = st.room, pad = 380, C = GU.COLORS, s = S();
+  let h = `<svg viewBox="${-pad} ${-pad} ${R.L + 2*pad} ${R.W + 2*pad}" xmlns="http://www.w3.org/2000/svg" font-family="Inter,sans-serif" id="planSvg">`;
+  h += `<rect x="-100" y="-100" width="${R.L + 200}" height="${R.W + 200}" fill="#4a4a46"/><rect x="0" y="0" width="${R.L}" height="${R.W}" fill="#fff"/><rect x="0" y="0" width="${R.L}" height="${R.W}" fill="${C.floor[s.floor][1]}" opacity=".3"/>`;
+  for (let x = 500; x < R.L; x += 500) h += `<path d="M${x} 0V${R.W}" stroke="#0000000f" stroke-width="3"/>`;
+  for (let z = 500; z < R.W; z += 500) h += `<path d="M0 ${z}H${R.L}" stroke="#0000000f" stroke-width="3"/>`;
+  // units that hang on the wall or stand on the worktop: dashed outline, drawn over the base units
+  const up = u => UNITS[u.t].layer == 'wall' || UNITS[u.t].layer == 'counter';
+  const order = [...units()].sort((a, b) => up(a) - up(b));
+  order.forEach(u => {
+    const d = UNITS[u.t], wall = up(u), sel = u.id == st.sel, red = bad.has(u.id);
+    const fill = wall ? 'none' : d.layer == 'floor' ? '#c9ccce' : (d.layer == 'tall' ? '#cfd5cc' : '#e7e2d6');
+    const stroke = red ? '#c0392b' : sel ? '#cc9575' : (wall ? '#2e3d52' : '#1b241f');
+    h += `<g data-id="${u.id}" style="cursor:move">`;
+    GU.footprint(u).forEach(p => h += `<rect x="${p.x0}" y="${p.z0}" width="${p.x1-p.x0}" height="${p.z1-p.z0}" fill="${fill}" fill-opacity="${wall ? 0 : 1}" stroke="${stroke}" stroke-width="${sel ? 14 : 6}" ${wall ? 'stroke-dasharray="40 24"' : ''}/>`);
+    // front edge
+    const a = GU.toWorld(u, 0, u.D), b2 = GU.toWorld(u, u.W, u.D);
+    if (!d.L) h += `<path d="M${a[0]} ${a[1]}L${b2[0]} ${b2[1]}" stroke="${stroke}" stroke-width="${sel ? 22 : 14}"/>`;
+    const short = {base:'B',drawer:'DR',hob:'HOB',sink:'SINK',ovenBase:'OV',cornerBase:'CNR',blindCorner:'BLIND',wall:'W',cornerWall:'W-CNR',shallowWall:'W-SH',topBox:'TOP',tallLarder:'LARDER',tallFridge:'FRIDGE',tallOven:'OVEN',tallDisplay:'BIFOLD',amFridge:'AM FRIDGE'}[u.t];
+    const size = u.W + (u.W2 ? '/' + u.W2 : '');
+    /* label in two lines, turned along the unit. Wall units (and units on the worktop): in the
+       strip by the wall; base units: in the strip in front of the wall units, so they never overlap. */
+    const base = d.layer == 'base', back = wall ? u.D/2 : base ? Math.max(u.D/2, (300 + u.D)/2) : u.D/2;
+    const band = wall ? u.D : base ? Math.min(u.D, u.D - 300 + 40) : u.D;
+    let lx, lz, run;
+    if (d.L){ lx = wall ? u.D/2 : (u.D + u.W)/2; lz = back; run = wall ? u.D : u.W - u.D; }
+    else { lx = u.W/2; lz = back; run = u.W; }
+    const [px, pz] = GU.toWorld(u, lx, lz), rot = (!d.L && u.r % 2) ? -90 : 0;
+    const chars = Math.max(short.length, size.length);
+    const fs = Math.max(34, Math.min(100, run*0.9/(chars*0.62), band*0.85/2.2));
+    h += `<text transform="translate(${px} ${pz}) rotate(${rot})" text-anchor="middle" font-size="${fs}" font-weight="600" fill="${wall ? '#2e3d52' : '#1b241f'}" pointer-events="none"><tspan x="0" y="${-fs*0.15}">${short}</tspan><tspan x="0" y="${fs*0.95}">${size}</tspan></text></g>`;
+  });
+  // dimensions of the room
+  h += `<path d="M0 ${-200}H${R.L}M0 -240V-160M${R.L} -240V-160" stroke="#5f6b64" stroke-width="6"/><text x="${R.L/2}" y="-230" text-anchor="middle" font-size="110" fill="#1b241f">${R.L}</text>`;
+  h += `<path d="M-200 0V${R.W}M-240 0H-160M-240 ${R.W}H-160" stroke="#5f6b64" stroke-width="6"/><text transform="translate(-230 ${R.W/2}) rotate(-90)" text-anchor="middle" font-size="110" fill="#1b241f">${R.W}</text>`;
+  h += `<text x="${R.L/2}" y="${R.W + 230}" text-anchor="middle" font-size="80" fill="#5f6b64">back wall at the top · dashed = wall units</text>`;
+  // selected: distances to the walls along its run
+  const u = byId(st.sel);
+  if (u){ const b = bboxOf(u);
+    if (b.x0 > 5) h += `<path d="M0 ${(b.z0+b.z1)/2}H${b.x0}" stroke="#9c6446" stroke-width="5" stroke-dasharray="20 14"/><text x="${b.x0/2}" y="${(b.z0+b.z1)/2 - 20}" text-anchor="middle" font-size="80" fill="#9c6446">${Math.round(b.x0)}</text>`;
+    if (R.L - b.x1 > 5) h += `<path d="M${b.x1} ${(b.z0+b.z1)/2}H${R.L}" stroke="#9c6446" stroke-width="5" stroke-dasharray="20 14"/><text x="${(b.x1+R.L)/2}" y="${(b.z0+b.z1)/2 - 20}" text-anchor="middle" font-size="80" fill="#9c6446">${Math.round(R.L - b.x1)}</text>`;
+  }
+  $('plan').innerHTML = h + '</svg>';
+}
+// plan drag
+let pd = null;
+$('plan').addEventListener('pointerdown', e => {
+  const g = e.target.closest('g[data-id]'), svg = $('planSvg'); if (!svg) return;
+  if (!g){ st.sel = null; redrawRoom(); return; }
+  const u = byId(+g.dataset.id); st.sel = u.id;
+  const p = svgPt(svg, e), b = bboxOf(u);
+  pd = {u, ox:p.x - b.x0, oz:p.y - b.z0}; $('plan').setPointerCapture(e.pointerId); redrawRoom();
+});
+$('plan').addEventListener('pointermove', e => {
+  if (!pd) return; const p = svgPt($('planSvg'), e);
+  moveTo(pd.u, Math.round(p.x - pd.ox), Math.round(p.y - pd.oz), true); redrawRoom(true, true);
+});
+$('plan').addEventListener('pointerup', () => { if (pd){ pd = null; save(); redrawRoom(true); } });
+function svgPt(svg, e){ const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(svg.getScreenCTM().inverse()); }
+
+/* ---------- 3D ---------- */
+let view = null, dirty = true, meshKey = '';
+function ensureView(){
+  if (view) return;
+  try { view = new GL3D.View3D($('cv')); }
+  catch(err){ console.error(err); $('cv').parentElement.innerHTML = '<p class="hint" style="padding:20px">3D is not available on this computer (WebGL is off). The plan still works.</p>'; return; }
+  fitCam(true); bind3D();
+  (function loop(){ if (dirty && view && $('room').classList.contains('on')){ dirty = false; view.render(); } requestAnimationFrame(loop); })();
+}
+function fitCam(reset){
+  if (!view) return; const R = st.room;
+  view.cam.target = [R.L/2, 900, R.W/2];
+  if (reset) view.cam.dist = Math.max(R.L, R.W) * 1.55 + 1500;
+  dirty = true;
+}
+function build3D(){
+  if (!view) return;
+  const R = st.room, s = S(), C = GU.COLORS, wc = C.wall[s.wall][1], fc = C.floor[s.floor][1], t = 100;
+  view.setGroup('floor', [{x0:-t, x1:R.L + t, y0:-30, y1:0, z0:-t, z1:R.W + t, c:fc}], e => e[1] > 0);
+  view.setGroup('wB', [{x0:-t, x1:R.L + t, y0:0, y1:R.H, z0:-t, z1:0, c:wc}], e => e[2] > 0);
+  view.setGroup('wF', [{x0:-t, x1:R.L + t, y0:0, y1:R.H, z0:R.W, z1:R.W + t, c:wc}], e => e[2] < R.W);
+  view.setGroup('wL', [{x0:-t, x1:0, y0:0, y1:R.H, z0:-t, z1:R.W + t, c:wc}], e => e[0] > 0);
+  view.setGroup('wR', [{x0:R.L, x1:R.L + t, y0:0, y1:R.H, z0:-t, z1:R.W + t, c:wc}], e => e[0] < R.L);
+  const boxes = []; units().forEach(u => boxes.push(...GU.worldBoxes(prep(u), s)));
+  view.setGroup('units', boxes);
+  view.setLines('edges', boxes.filter(b => /front|top|carcass|plinth/.test(b.tag)), null, true);
+  buildSel();
+}
+function buildSel(){
+  if (!view) return; const u = byId(st.sel), bad = clashes(), L = [];
+  if (u){ const y = yRange(u); GU.footprint(u).forEach(p => L.push({x0:p.x0, x1:p.x1, z0:p.z0, z1:p.z1, y0:y[0], y1:y[1]})); }
+  view.setLines('sel', L, '#cc9575');
+  const B = []; units().forEach(o => { if (bad.has(o.id) && o.id != st.sel){ const y = yRange(o); GU.footprint(o).forEach(p => B.push({x0:p.x0, x1:p.x1, z0:p.z0, z1:p.z1, y0:y[0], y1:y[1]})); } });
+  view.setLines('bad', B, '#c0392b');
+  dirty = true;
+}
+/* the unit under the mouse in 3D (box around the whole unit, doors included) */
+function pick3D(e){
+  const ray = view.ray(e.clientX, e.clientY); let best = null;
+  units().forEach(u => { const y = yRange(u);
+    const bs = GU.worldBoxes(u, S()), b = {x0:Math.min(...bs.map(q=>q.x0)), x1:Math.max(...bs.map(q=>q.x1)), z0:Math.min(...bs.map(q=>q.z0)), z1:Math.max(...bs.map(q=>q.z1)), y0:y[0], y1:y[1]};
+    const t = GL3D.hitBox(ray, b); if (t != null && (!best || t < best.t)) best = {u, t, p:[ray.o[0]+t*ray.d[0], ray.o[1]+t*ray.d[1], ray.o[2]+t*ray.d[2]]};
+  });
+  return best;
+}
+function bind3D(){
+  const cv = $('cv'); let drag = null;
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('pointerdown', e => {
+    cv.setPointerCapture(e.pointerId);
+    const pan = e.button == 2 || e.shiftKey;
+    const hit = !pan && pick3D(e);
+    if (hit){
+      st.sel = hit.u.id; const b = bboxOf(hit.u);
+      drag = {k:'unit', u:hit.u, y:hit.p[1], ox:hit.p[0] - b.x0, oz:hit.p[2] - b.z0}; cv.style.cursor = 'grabbing'; redrawRoom();
+    } else drag = {k: pan ? 'pan' : 'orbit', x:e.clientX, y:e.clientY};
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!drag) return;
+    if (drag.k == 'unit'){
+      const p = GL3D.hitPlaneY(view.ray(e.clientX, e.clientY), drag.y); if (!p) return;
+      moveTo(drag.u, Math.round(p[0] - drag.ox), Math.round(p[2] - drag.oz), true); redrawRoom(true, true); return;
+    }
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
+    const c = view.cam;
+    if (drag.k == 'orbit'){ c.yaw -= dx * .008; c.pitch = clamp(c.pitch + dy * .008, -0.2, 1.53); }
+    else { const k = c.dist / 900, sy = Math.sin(c.yaw), cy = Math.cos(c.yaw);
+      c.target[0] -= (dx * cy) * k; c.target[2] -= (-dx * sy) * k; c.target[1] = clamp(c.target[1] + dy * k, 0, st.room.H); }
+    dirty = true;
+  });
+  const up = () => { if (drag && drag.k == 'unit'){ save(); redrawRoom(true); } drag = null; cv.style.cursor = ''; };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('wheel', e => { e.preventDefault(); view.cam.dist = clamp(view.cam.dist * Math.exp(e.deltaY * 0.0012), 800, 40000); dirty = true; }, {passive:false});
+  window.addEventListener('resize', () => dirty = true);
+}
+document.addEventListener('keydown', e => {
+  if (st.tab != 'room' || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  if (e.key == 'o' || e.key == 'O'){ toggleOpen(); return; }
+  const u = byId(st.sel); if (!u) return;
+  if (e.key == 'r' || e.key == 'R'){ rotate(u); save(); redrawRoom(true); }
+  if (e.key == 'Delete' || e.key == 'Backspace'){ e.preventDefault(); removeSel(); }
+  const step = e.shiftKey ? 100 : 10, mv = {ArrowLeft:[-step,0], ArrowRight:[step,0], ArrowUp:[0,-step], ArrowDown:[0,step]}[e.key];
+  if (mv){ e.preventDefault(); u.x += mv[0]; u.z += mv[1]; save(); redrawRoom(true); }
+});
+
+/* ---------- redraw ---------- */
+function redrawRoom(geom, fast){
+  if (!$('room').classList.contains('on')) return;
+  const bad = clashes();
+  renderPlan(bad);
+  if (!fast){ renderSel(); renderList(bad); renderPalette();
+    $('sWy').disabled = S().wallAuto; if (S().wallAuto) $('sWy').value = wallLine(); }
+  else { const u = byId(st.sel), b = u && bboxOf(u); if (b && $('selX')){ $('selX').value = Math.round(b.x0); $('selZ').value = Math.round(b.z0); } }
+  if (geom) build3D(); else buildSel();
+}
+
+/* ---------- example kitchen ---------- */
+function example(){
+  st.room = {L:4000, W:3000, H:2400}; bindRoomInputs();
+  st.units = []; st.seq = 1;
+  const A = (t, W, x, z, r, extra) => { const d = UNITS[t]; const u = Object.assign({id:st.seq++, t, W, H:d.h[2], D:d.d[2], W2:d.w2 ? d.w2[2] : undefined, x, z, r}, extra || {}); st.units.push(prep(u)); return u; };
+  A('tallFridge', 600, 0, 0, 0); A('tallOven', 600, 600, 0, 0);
+  A('drawer', 500, 1200, 0, 0); A('hob', 600, 1700, 0, 0); A('base', 800, 2300, 0, 0);
+  A('cornerBase', 900, 4000 - 900, 0, 1, {W2:900});
+  A('sink', 800, 4000 - 570, 900, 1); A('base', 600, 4000 - 570, 1700, 1); A('drawer', 400, 4000 - 570, 2300, 1);
+  A('wall', 500, 1200, 0, 0); A('wall', 600, 1700, 0, 0); A('wall', 600, 2300, 0, 0); A('wall', 500, 2900, 0, 0);
+  A('cornerWall', 600, 4000 - 600, 0, 1, {W2:600});
+  A('wall', 600, 4000 - 300, 1600, 1);
+  st.sel = null; save(); fitCam(true); redrawRoom(true);
+  toast('Example kitchen loaded');
+}
+
+/* ---------- start ---------- */
+// sizes saved before a rule changed follow the rule now
+if (st.units) st.units.forEach(fixSize);
+// carcass default is now Cambrian Oak (Denis, 2026-12-16): move older saved settings over once
+if (!S().cv3 || !GU.COLORS.carcass[S().carcass]){ S().carcass = 'cambrian'; S().cv3 = true; save(); }
+Object.keys(st.cat.sz).forEach(t => { if (!UNITS[t]) delete st.cat.sz[t]; });
+renderTypes(); renderCat(); bindRoomInputs(); applyVM();
+if (st.units == null){ st.units = []; setTab(st.tab); example(); }
+setTab(st.tab);
+
+/* ---------- installed app: offline + automatic updates (sw.js) ---------- */
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){
+  const started = Date.now(), sw = navigator.serviceWorker;
+  let had = !!sw.controller, reloaded = false;
+  sw.register('sw.js').then(reg => { reg.update(); setInterval(() => reg.update(), 60*60*1000); }).catch(err => console.error(err));
+  sw.addEventListener('message', e => {
+    const v = e.data && e.data.version; if (!v) return;
+    const old = localStorage.getItem('gkVer');
+    if (old && old != v) toast(`Updated to ${v}`, 5000);
+    localStorage.setItem('gkVer', v);
+    document.querySelector('.brand, header img')?.setAttribute('title', `Gallagher Kitchen Planner ${v}`);
+  });
+  const askVersion = () => sw.ready.then(r => (sw.controller || r.active)?.postMessage('version'));
+  askVersion();
+  sw.addEventListener('controllerchange', () => {
+    // a new version took over: at start-up open it straight away, later on keep working and use it next time
+    if (had && !reloaded && Date.now() - started < 15000){ reloaded = true; location.reload(); return; }
+    if (had) toast('A new version is downloaded. It opens the next time you start the app.', 6000);
+    had = true; askVersion();
+  });
+}
+})();

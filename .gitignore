@@ -1,0 +1,8 @@
+# Kept on this PC only, not published:
+# - source PDFs (the Springhill catalogue is someone else's document; the handwritten sheets are internal)
+# - notes for Claude and the start guide
+source/
+CLAUDE.md
+START_HERE_RU.md
+.claude/
+*.zip

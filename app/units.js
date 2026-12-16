@@ -1,0 +1,524 @@
+/* Unit geometry shared by the catalogue drawing, the room plan and the 3D view.
+   Local unit coordinates (mm): x along the front, left to right as you face the unit;
+   z from the back (0) to the front; y up from the bottom of the carcass.
+   Front layouts are indicative (for the look only) - carcass sizes come from units-data.js. */
+(function(){
+const G = 2.5, DT = 18;
+const COLORS = {
+  door:    {sage:['Sage','#97a88c'], green:['Gallagher green','#0b3633'], navy:['Navy','#2e3d52'], graphite:['Graphite','#4b4e50'],
+            ivory:['Ivory','#e8e1cf'], white:['White','#f1f0ec'], oak:['Oak','#b98a5a']},
+  handle:  {brass:['Copper','#cc9575'], black:['Black','#1c1c1c'], chrome:['Chrome','#c4c8cc']},
+  worktop: {quartzW:['White quartz','#ecebe6'], quartzG:['Grey quartz','#8d8f8c'], black:['Black granite','#2a2a2a'], oak:['Oak','#a8743f'], concrete:['Concrete','#b4b1aa']},
+  carcass: {cambrian:['Cambrian Oak','#c9a77c'], robson:['Robson Oak','#b38657'], white:['White','#f2f1ed'], grey:['Light grey','#cfcfcb']},
+  wall:    {cream:['Warm white','#efe9df'], grey:['Pale grey','#dcdcd8'], green:['Sage wall','#c9d1c2'], pink:['Plaster','#e6d3c6']},
+  floor:   {oak:['Light oak','#cdb08a'], walnut:['Walnut','#7b5a3e'], tile:['Grey tile','#b9b8b3'], stone:['Limestone','#ddd4c4']}
+};
+const STEEL = '#b9bcbf', BLACK = '#17191b', GLASS = '#5d6f70';
+
+function rw(S, h, w){ return S.style=='slab' ? 0 : S.style=='shaker' ? Math.min(72, h*.2, w*.13) : Math.max(22, Math.min(34, h*.13)); }
+
+/* n fronts across [x0,x1], G between them */
+function across(x0, x1, y, h, k, hp, n){
+  const fw = (x1 - x0 - G*(n-1)) / n, out = [];
+  for (let i=0;i<n;i++){
+    // handles on the meeting edges of each pair (4 doors = two pairs)
+    const side = n==1 ? 'R' : n % 2 == 0 ? (i % 2 == 0 ? 'R' : 'L') : (i < n/2 ? 'R' : 'L');
+    out.push({x:x0 + i*(fw+G), y, w:fw, h, k, hp, side});
+  }
+  return out;
+}
+const nDoors = W => W > 600 ? 2 : 1;
+/* L corner units: door on each leg. 900 - 570 - 34 = 296 (Denis's rule for a 900 × 900 corner). */
+const CORNER_OFF = 34;
+const cornerDoor = (u, leg) => leg - u.D - CORNER_OFF;
+/* tall display: chosen number of doors, or by width */
+const displayDoors = u => u.nd || (u.W <= 600 ? 1 : u.W <= 1000 ? 2 : 4);
+
+/* Fronts of a unit, as rectangles on its front face(s). face 'A' = the main front,
+   face 'B' = the second leg of an L-shaped corner unit (its x runs along local z). */
+function fronts(u){
+  const {t, W, H, D} = u, W2 = u.W2 || W, top = H - G, out = [];
+  const add = (list, face='A') => list.forEach(f => out.push(Object.assign(f, {face})));
+  switch (t){
+    case 'base': case 'sink':
+      add(across(2, W-2, 0, top, 'door', 'top', nDoors(W))); break;
+    case 'drawer': case 'hob': {
+      const a = top - 2*G, h1 = Math.round(a*.2), h2 = (a - h1)/2;
+      add(across(2, W-2, 0, h2, 'drw', 'rail', 1));
+      add(across(2, W-2, h2+G, h2, 'drw', 'rail', 1));
+      add(across(2, W-2, 2*h2+2*G, h1, 'drw', 'rail', 1)); break; }
+    case 'ovenBase': {
+      const ov = Math.min(585, top - 100);
+      add(across(2, W-2, top-ov, ov, 'oven', 'none', 1));
+      add(across(2, W-2, 0, top-ov-G, 'drw', 'rail', 1)); break; }
+    case 'wall': case 'shallowWall':
+      add(across(2, W-2, 0, top, 'door', 'bottom', nDoors(W))); break;
+    case 'topBox':
+      add(across(2, W-2, 0, top, 'lift', 'lift', nDoors(W))); break;
+    case 'amFridge': {
+      // free-standing fridge freezer: freezer door left, fridge door right, steel
+      const lw = Math.round((W - 4 - G) * .42);
+      add([{x:2, y:0, w:lw, h:H - 2, k:'amdoor', hp:'none', side:'R'}]);
+      add([{x:2 + lw + G, y:0, w:W - 4 - lw - G, h:H - 2, k:'amdoor', hp:'none', side:'L'}]); break; }
+    case 'tallLarder': case 'tallFridge': if (doorsOf(u)){ add(tallDoorFronts(u)); break; }
+    // falls through to the indicative split when no door layout fits
+    if (t == 'tallFridge'){
+      const lo = (top - G)/2;
+      add(across(2, W-2, 0, lo, 'door', 'top', 1));
+      add(across(2, W-2, lo+G, top-lo-G, 'door', 'bottom', 1)); break; }
+    {
+      const lo = Math.round((top - G)*.6);
+      add(across(2, W-2, 0, lo, 'door', 'top', nDoors(W)));
+      add(across(2, W-2, lo+G, top-lo-G, 'door', 'bottom', nDoors(W))); break; }
+    case 'tallOven': {
+      const o = ovenOf(u);
+      if (o){ add(ovenFronts(o, u)); break; }
+      add(across(2, W-2, 0, 283, 'drw', 'rail', 1));
+      add(across(2, W-2, 283+G, 283, 'drw', 'rail', 1));
+      const oy = 2*283 + 2*G + 15;
+      add(across(2, W-2, oy, 585, 'oven', 'none', 1));
+      const ty = oy + 585 + 12.5;
+      if (top - ty > 100) add(across(2, W-2, ty, top - ty, 'door', 'bottom', nDoors(W)));
+      break; }
+    case 'tallDisplay':
+    {
+      const n = displayDoors(u), k = u.gl === 0 ? 'door' : 'glass', fr = across(2, W-2, 0, top, k, 'mid', n);
+      if (n >= 3){
+        /* bifold: the doors fold like an accordion. 4 doors: two fold to the left, two to the right;
+           3 doors: two fold to the left, one swings to the right. Handles on the meeting edges only. */
+        const fw = fr[0].w;
+        fr[0].fold = {hx:2, dir:1, i:0, fw}; fr[0].hp = 'none';
+        fr[1].fold = {hx:2, dir:1, i:1, fw}; fr[1].side = 'R';
+        if (n == 4){
+          fr[3].fold = {hx:W-2, dir:-1, i:0, fw}; fr[3].hp = 'none';
+          fr[2].fold = {hx:W-2, dir:-1, i:1, fw}; fr[2].side = 'L';
+        } else fr[2].side = 'L';
+      }
+      add(fr); break; }
+    case 'blindCorner': {
+      /* [blind part][panel 140][door] + an L filler: the return (35-40) stands at 90° on the
+         outer edge of the panel, in the front line of the other run. The first unit of that run
+         butts against it, so its door and handle clear the blind door. */
+      const dw = Math.min(W2, W - 4), d = UNITS.blindCorner;
+      const pn = Math.max(0, u.pnl ?? d.pnl[2]), fl = Math.max(0, u.fil ?? d.fil[2]);
+      const px = Math.max(2, W - 2 - dw - G - pn);
+      add([{x:2, y:0, w:Math.max(0, px - G - 2), h:top, k:'blank', hp:'none'}]);
+      if (pn > 0) add([{x:px, y:0, w:pn, h:top, k:'filler', hp:'none'}]);
+      if (fl > 0) add([{x:px, y:0, w:DT, h:top, k:'ret', depth:fl, hp:'none'}]);
+      add([{x:W - 2 - dw, y:0, w:dw, h:top, k:'door', hp:'top', side:'L'}]); break; }
+    case 'cornerBase': case 'cornerWall': {
+      const hp = t=='cornerBase' ? 'top' : 'bottom';
+      // each door hangs on its outer gable and opens at the corner: handles at the corner side
+      // door width = leg width - depth - 34 (Gallagher: a 900 × 900 corner takes two 296 doors)
+      const dA = cornerDoor(u, W), dB = cornerDoor(u, W2);
+      add([{x:W - 2 - dA, y:0, w:dA, h:top, k:'door', hp, side:'L'}], 'A');
+      add([{x:W2 - 2 - dB, y:0, w:dB, h:top, k:'door', hp, side:'L'}], 'B');
+      break; }
+  }
+  return out;
+}
+
+/* ---------- tall larder / fridge: door heights from the suppliers' standard sizes ---------- */
+function doorOptions(u){
+  const max = UNITS[u.t].doorSel || 3;
+  return (window.TALL_DOORS || []).filter(o => o.H == u.H && o.d.length <= max && (u.t != 'tallFridge' || o.d.length > 1 || o.d[0] > 1900));
+}
+const doorKey = o => o.d.join('+');
+function doorsOf(u){
+  const L = doorOptions(u); if (!L.length) return null;
+  return L.find(o => doorKey(o) == u.doors) || L[0];
+}
+function doorLabel(o){
+  return o.d.join(' + ') + ' — ' + o.sup + (o.x ? ` (${o.x} more gap at the top)` : '');
+}
+/* top door down 2.5 (+ what is left over), 2.5 between, bottom door flush */
+function tallDoorFronts(u){
+  const o = doorsOf(u), n = o.d.length, out = [], pairs = u.t == 'tallLarder' ? nDoors(u.W) : 1;
+  let c = u.H - G - o.x;
+  o.d.forEach((h, i) => {
+    const hp = n == 1 ? 'mid' : i == 0 ? 'bottom' : 'top';
+    out.push(...across(2, u.W - 2, c - h, h, 'door', hp, pairs)); c -= h + G;
+  });
+  return out;
+}
+
+/* ---------- oven housings: the layouts of the Oven tall units section ---------- */
+function ovenKind(o){
+  const ov = o.ov.k == 'dbl' ? 'Double oven 880' : o.ov.k == 'wd' ? 'Single oven 585 + warming drawer 140' : 'Single oven 585';
+  const m = !o.mic ? '' : o.mic.k == 'open' ? ` + built-in micro ${o.mic.h}` : o.mic.k == 'space' ? ` + open niche ${o.mic.h}` : ' + micro behind a door';
+  return ov + m;
+}
+function ovenLabel(o){
+  return `${o.id} — top ${o.top.map(f => f[0]).join('+')} · bottom ${o.bot.map(f => f[0]).join('+')}` + (o.fil ? ` · filler ${o.fil.h}` : '') + (o.src == 'new' ? ` · new option (${o.nw})` : '');
+}
+function ovenOf(u){
+  const L = (window.OVEN_UNITS || []).filter(o => o.H == u.H); if (!L.length) return null;
+  return L.find(o => o.id == u.oven) || (u.ovenKind && L.find(o => ovenKind(o) == u.ovenKind)) || L.find(o => o.id == 'Dan_3A') || L[0];
+}
+/* same layout rules as the Oven tall units drawing: top fronts down from the carcass top
+   (2.5 gap), bottom fronts up from the bottom (flush), oven aperture from the bottom mark,
+   built-in micro from the top mark, filler between the lower fronts and the oven */
+function ovenFronts(o, u){
+  const {W, H} = u, out = [];
+  const fr = (t, y, h, pos) => {
+    const k = (t == 'drw' || t == 'pot') ? 'drw' : (t == 'd40' || t == 'lift') ? 'lift' : 'door';
+    const hp = k == 'drw' ? 'rail' : k == 'lift' ? 'lift' : (pos == 'up' ? 'bottom' : 'top');
+    out.push(...across(2, W-2, y, h, k, hp, k == 'door' ? nDoors(W) : 1));
+  };
+  let c = H - G;
+  o.top.forEach(([h, t]) => { fr(t, c - h, h, 'up'); c -= h + G; });
+  const upBot = c + G;
+  c = 0;
+  [...o.bot].reverse().forEach(([h, t]) => { fr(t, c, h, 'down'); c += h + G; });
+  const loTop = c - G, oB = o.bm, oT = o.bm + o.ov.h;
+  out.push({x:2, y:oB, w:W-4, h:o.ov.h, k:'app', sub:o.ov.k == 'dbl' ? 'dbl' : o.ov.k == 'wd' ? 'wd' : 'sgl', hp:'none'});
+  if (o.mic && (o.mic.k == 'open' || o.mic.k == 'space')){ const t = H - o.tm; out.push({x:2, y:t - o.mic.h, w:W-4, h:o.mic.h, k:'app', sub:o.mic.k == 'space' ? 'niche' : 'micro', hp:'none'}); }
+  if (o.fil){ let t, b; if (o.fil.at == 'below'){ t = oB; b = loTop + G; } else { b = oT; t = upBot - G; } if (t - b > 0) out.push({x:2, y:b, w:W-4, h:t - b, k:'filler', hp:'none'}); }
+  return out;
+}
+/* appliance faces as flat rectangles: a along the face, b up; z0..z1 out of the carcass front */
+function appRects(sub, x, y, w, h){
+  const r = [], R = (a0, b0, a1, b1, c, z0, z1, tag) => r.push({a0, b0, a1, b1, c, z0, z1, tag:tag || 'front'});
+  const oven1 = (b0, hh) => {
+    R(x, b0, x+w, b0+hh, '#202224', 0, DT);
+    R(x+14, b0+hh-80, x+w-14, b0+hh-8, STEEL, DT, DT+2);
+    R(x+40, b0+30, x+w-40, b0+hh-110, GLASS, DT, DT+1);
+    R(x+60, b0+hh-125, x+w-60, b0+hh-110, STEEL, DT+1, DT+26, 'handle');
+  };
+  switch (sub){
+    case 'sgl': oven1(y, h); break;
+    case 'wd': oven1(y + h - 585, 585); R(x, y, x+w, y+h-585-2, '#202224', 0, DT); R(x+120, y+(h-585)/2-7, x+w-120, y+(h-585)/2+7, STEEL, DT, DT+22, 'handle'); break;
+    case 'dbl': {
+      R(x, y, x+w, y+h, '#202224', 0, DT); R(x+14, y+h-78, x+w-14, y+h-8, STEEL, DT, DT+2);
+      const up = h*.36, u0 = y + h - 86 - up;
+      R(x+40, u0+20, x+w-40, u0+up-50, GLASS, DT, DT+1); R(x+60, u0+up-40, x+w-60, u0+up-26, STEEL, DT+1, DT+26, 'handle');
+      R(x+10, u0-4, x+w-10, u0-1, '#0c0d0e', DT, DT+1);
+      R(x+40, y+30, x+w-40, u0-70, GLASS, DT, DT+1); R(x+60, u0-56, x+w-60, u0-42, STEEL, DT+1, DT+26, 'handle');
+      break; }
+    case 'micro':
+      R(x, y, x+w, y+h, '#3a3d40', 0, DT); R(x+20, y+20, x+w*.66, y+h-20, GLASS, DT, DT+1); R(x+w*.72, y+h-70, x+w-24, y+h-36, '#0a2a22', DT, DT+1); break;
+    case 'niche': R(x, y, x+w, y+h, '#2a2622', 0, 2); break;
+  }
+  return r;
+}
+
+/* Boxes of a whole unit in local coordinates: {x0,x1,y0,y1,z0,z1,c} */
+function parts(u, S){
+  const def = UNITS[u.t], {W, H, D} = u, W2 = u.W2 || W, out = [];
+  const C = {door:COLORS.door[S.door][1], handle:COLORS.handle[S.handle][1], top:COLORS.worktop[S.worktop][1], carc:COLORS.carcass[S.carcass][1]};
+  const B = (x0,x1,y0,y1,z0,z1,c,tag) => out.push({x0:Math.min(x0,x1),x1:Math.max(x0,x1),y0,y1,z0:Math.min(z0,z1),z1:Math.max(z0,z1),c,tag});
+  const onFloor = def.layer == 'base' || def.layer == 'tall', L = !!def.L;
+  /* carcass: solid when closed. Open or without fronts it is built the Gallagher way:
+     gables full height and full depth, top / bottom / shelves inside the gables,
+     18 mm back with the rear void behind it (shelf depth = D - void - 18). */
+  const app = u.t == 'amFridge', cc = app ? '#a9adb0' : C.carc, inside = S.open || S.bare;
+  const back = shade(C.carc, .9), T = 18, rv = def.rvoid || 0;
+  if (!inside) { B(0, W, 0, H, 0, D, cc, 'carcass'); if (L) B(0, D, 0, H, D, W2, C.carc, 'carcass'); }
+  else if (app){
+    const t = 30, bz = 40, inner = '#eef1f2';
+    B(0, t, 0, H, 0, D, cc, 'carcass'); B(W - t, W, 0, H, 0, D, cc, 'carcass');
+    B(t, W - t, 0, t, 0, D, cc, 'carcass'); B(t, W - t, H - t, H, 0, D, cc, 'carcass');
+    B(t, W - t, t, H - t, bz, bz + 9, inner, 'carcass'); B(t, W - t, H*.36, H*.36 + 30, bz, D, cc, 'carcass');
+    shelvesOf(u).forEach(y => B(t, W - t, y, y + 6, bz + 9, D - 20, GLASS2, 'carcass'));
+  } else if (L){
+    // L corner: gables at the two outer ends, back along both walls, L-shaped top / bottom / shelf
+    B(W - T, W, 0, H, 0, D, cc, 'carcass'); B(0, D, 0, H, W2 - T, W2, cc, 'carcass');
+    B(0, W - T, 0, H, rv, rv + T, back, 'carcass'); B(rv, rv + T, 0, H, rv + T, W2 - T, back, 'carcass');
+    const lay = (y0, y1, z1) => { B(0, W - T, y0, y1, rv + T, z1, cc, 'carcass'); B(rv + T, z1, y0, y1, z1, W2 - T, cc, 'carcass'); };
+    lay(0, T, D); lay(H - T, H, D); lay(H/2 - 9, H/2 + 9, D - 2);
+  } else {
+    B(0, T, 0, H, 0, D, cc, 'carcass'); B(W - T, W, 0, H, 0, D, cc, 'carcass');
+    // the bifold unit stands on the worktop with no bottom: the worktop is its floor
+    if (u.t != 'tallDisplay') B(T, W - T, 0, T, 0, D, cc, 'carcass');
+    B(T, W - T, H - T, H, 0, D, cc, 'carcass');
+    B(T, W - T, u.t == 'tallDisplay' ? 0 : T, H - T, rv, rv + T, back, 'carcass');
+    shelvesOf(u).forEach(y => B(T, W - T, y, y + T, rv + T, D - 2, cc, 'carcass'));
+    inner(u, S, B, rv + T);
+  }
+  // plinth (set back 60 from the carcass front)
+  if (onFloor && u.elev > 0){
+    const p0 = D - 78, p1 = D - 60;
+    B(L ? p0 : 0, W, -u.elev, 0, p0, p1, C.door, 'plinth');
+    if (L) B(p0, p1, -u.elev, 0, p1, W2, C.door, 'plinth');
+  }
+  // worktop
+  if (def.layer == 'base' && S.wt > 0){
+    const wd = D + DT + 20;
+    B(0, W, H, H + S.wt, 0, wd, C.top, 'top');
+    if (L) B(0, wd, H, H + S.wt, wd, W2, C.top, 'top');
+    const y = H + S.wt;
+    if (u.t == 'hob' || u.t == 'ovenBase'){          // an oven base always has a hob on top
+      const hw = Math.min(590, W - 60) / 2, cx = W/2, cz = wd/2;
+      B(cx-hw, cx+hw, y, y+6, cz-255, cz+255, BLACK, 'hob');
+      [[-.5,-.5],[.5,-.5],[-.5,.5],[.5,.5]].forEach(([a,b]) => B(cx+a*hw-55, cx+a*hw+55, y+6, y+7, cz+b*255-55, cz+b*255+55, '#3a3d40', 'hob'));
+    }
+    if (u.t == 'sink'){
+      const sw = Math.min(W - 120, 780) / 2, cx = W/2, cz = wd/2 + 10;
+      B(cx-sw, cx+sw, y, y+3, cz-230, cz+230, STEEL, 'sink');
+      B(cx-sw+30, cx+sw-30, y+3, y+4, cz-200, cz+200, '#6e7377', 'sink');
+      B(cx-14, cx+14, y, y+260, 40, 70, STEEL, 'tap');
+      B(cx-14, cx+14, y+240, y+260, 40, 190, STEEL, 'tap');
+    }
+  }
+  // fronts
+  fronts(u).forEach(f => frontBoxes(f, u, S, C, B));
+  return out;
+}
+
+function shade(hex, k){ const c = GL3D_RGB(hex).map(v => Math.round(Math.min(255, v*255*k)).toString(16).padStart(2, '0')); return '#' + c.join(''); }
+function GL3D_RGB(h){ h = h.replace('#',''); return [0,2,4].map(i => parseInt(h.slice(i, i+2), 16)/255); }
+const GLASS2 = '#cfdcdf', WHITE = '#f4f5f4';
+
+/* integrated fridge freezer (typical 70/30 model: 1772 × 540 × 545, niche 1780 × 560 × 550, 2026 specs) */
+const FRIDGE = {h:1772, w:540, d:545, niche:1780};
+function fridgeSplit(u){
+  // the freezer door lines up with the lowest furniture door when that lands inside the appliance
+  const o = doorsOf(u), lo = o && o.d.length > 1 ? o.d[o.d.length - 1] : 0;
+  return lo > 300 && lo < FRIDGE.h - 300 ? lo + G/2 : 18 + Math.round(FRIDGE.h * .32);   // y from the carcass bottom
+}
+/* things inside a hollow carcass: the integrated fridge, oven bodies (look only) */
+function inner(u, S, B, zb){
+  const {W, H, D} = u, T = 18;
+  if (u.t == 'tallFridge'){
+    const x0 = (W - FRIDGE.w)/2, x1 = x0 + FRIDGE.w, y0 = T, y1 = T + FRIDGE.h, z1 = D - 4, z0 = z1 - FRIDGE.d, sp = fridgeSplit(u);
+    if (!S.open){
+      B(x0, x1, y0, y1, z0, z1, WHITE, 'app');
+      B(x0, x1, sp - 1, sp + 1, z1, z1 + 1, '#b9bcbf', 'app');
+    } else {
+      // open appliance: white liner, glass shelves, freezer drawers
+      const t = 35;
+      B(x0, x0 + t, y0, y1, z0, z1, WHITE, 'app'); B(x1 - t, x1, y0, y1, z0, z1, WHITE, 'app');
+      B(x0 + t, x1 - t, y0, y0 + t, z0, z1, WHITE, 'app'); B(x0 + t, x1 - t, y1 - t, y1, z0, z1, WHITE, 'app');
+      B(x0 + t, x1 - t, y0 + t, y1 - t, z0, z0 + t, '#e9eeef', 'app');
+      B(x0 + t, x1 - t, sp - 25, sp + 25, z0 + t, z1, WHITE, 'app');
+      [.3, .52, .74].forEach(k => { const y = sp + 25 + (y1 - sp - 25)*k; B(x0 + t, x1 - t, y, y + 5, z0 + t, z1 - 40, GLASS2, 'app'); });
+      const fh = (sp - 25 - y0 - t) / 3;
+      for (let i = 0; i < 3; i++){ const y = y0 + t + i*fh; B(x0 + t + 8, x1 - t - 8, y + 6, y + fh - 6, z0 + t + 20, z1 - 10, '#dfe7ea', 'app'); }
+    }
+  }
+  if (u.t == 'tallOven'){
+    const o = ovenOf(u); if (!o) return;
+    const body = (y, h) => B(T + 10, W - T - 10, y, y + h - 3, D - 560, D - 4, '#2b2d2f', 'app');
+    body(o.bm, o.ov.h);
+    if (o.mic && o.mic.k != 'space'){ const t = H - o.tm; body(t - (o.mic.h || 380), o.mic.h || 380); }
+  }
+  if (u.t == 'ovenBase'){ const ov = Math.min(585, H - G - 100); B(T + 10, W - T - 10, H - ov, H - 3, D - 560, D - 4, '#2b2d2f', 'app'); }
+}
+
+/* shelf heights (from the carcass bottom) shown inside: indicative, oven housings use the workshop marks */
+function shelvesOf(u){
+  const H = u.H, out = [];
+  switch (u.t){
+    case 'tallOven': { const o = ovenOf(u); if (!o) break;
+      out.push(o.bm - 18, H - o.tm);
+      if (o.mic && o.mic.k != 'behind' && o.mic.h) out.push(H - o.tm - o.mic.h - 18);
+      break; }
+    case 'ovenBase': out.push(H - Math.min(585, H - G - 100) - 18); break;
+    case 'base': case 'blindCorner': out.push(H/2 - 9); break;
+    case 'wall': case 'shallowWall': case 'cornerWall': { const n = H >= 700 ? 2 : 1; for (let i = 1; i <= n; i++) out.push(H*i/(n+1) - 9); break; }
+    case 'tallDisplay': {        // bifold unit: open 500 full width at the bottom, shelves above
+      const n = Math.max(1, Math.round((H - 500 - 18) / 380));
+      out.push(500); for (let i = 1; i < n; i++) out.push(500 + 18 + (H - 500 - 36) * i / n - 9); break; }
+    case 'tallLarder': { const n = Math.max(1, Math.round(H/380) - 1); for (let i = 1; i <= n; i++) out.push(H*i/(n+1) - 9); break; }
+    case 'tallFridge': out.push(18 + FRIDGE.niche); break;       // shelf on top of the fridge niche; the space above stays
+    case 'amFridge': out.push(H*.55, H*.75); break;
+  }
+  return out;
+}
+
+/* Fronts opened 90°: doors turn on the hinge (opposite the handle), lift doors turn up,
+   drawers pull out with their drawer box. Works in face coordinates (a along, b up, c out). */
+function openMap(f, u){
+  const {x, y, w, h} = f;
+  if (f.k == 'drw'){ const p = Math.min(u.D - 120, 450); return (a0,a1,b0,b1,c0,c1) => [a0,a1,b0,b1,c0+p,c1+p]; }
+  if (f.k == 'lift'){ const t = y + h; return (a0,a1,b0,b1,c0,c1) => [a0,a1,t+c0,t+c1,t-b1,t-b0]; }
+  if (f.fold){
+    // bifold, folded flat: the first leaf turns 90° on the gable, the second folds back against it
+    const {hx, dir, i, fw} = f.fold;
+    if (i == 0) return dir > 0 ? (a0,a1,b0,b1,c0,c1) => [hx-c1,hx-c0,b0,b1,a0-hx,a1-hx] : (a0,a1,b0,b1,c0,c1) => [hx+c0,hx+c1,b0,b1,hx-a1,hx-a0];
+    const s = dir > 0 ? hx + fw + G : hx - fw - G;          // inner edge of leaf 1, at the outer edge of leaf 2
+    return dir > 0 ? (a0,a1,b0,b1,c0,c1) => [hx+c0,hx+c1,b0,b1,fw-(a1-s),fw-(a0-s)]
+                   : (a0,a1,b0,b1,c0,c1) => [hx-c1,hx-c0,b0,b1,fw-(s-a0),fw-(s-a1)];
+  }
+  if (f.k == 'door' || f.k == 'glass' || f.k == 'amdoor'){
+    if (f.side == 'L'){ const hx = x + w; return (a0,a1,b0,b1,c0,c1) => [hx+c0,hx+c1,b0,b1,hx-a1,hx-a0]; }
+    return (a0,a1,b0,b1,c0,c1) => [x-c1,x-c0,b0,b1,a0-x,a1-x];
+  }
+  return null;
+}
+
+function frontBoxes(f, u, S, C, B){
+  const D = u.D;
+  // map (a along the face, b height, c out of the face) to a local box
+  const put = (a0,a1,b0,b1,c0,c1,col,tag) => f.face=='A' ? B(a0,a1,b0,b1,D+c0,D+c1,col,tag) : B(D+c0,D+c1,b0,b1,a0,a1,col,tag);
+  const om = S.open ? openMap(f, u) : null;
+  const box = om ? (a0,a1,b0,b1,c0,c1,col,tag) => { const r = om(a0,a1,b0,b1,c0,c1); put(r[0],r[1],r[2],r[3],r[4],r[5],col,tag); } : put;
+  const {x, y, w, h} = f;
+  if ((om || S.bare) && f.k == 'drw'){
+    // the drawer box behind the front (pulled out when open)
+    const dd = Math.min(D - (UNITS[u.t].rvoid || 0) - 40, 500), bh = Math.max(60, h*.7), c0 = -dd, gc = '#d9d6cf', e = S.bare ? -2 : 0;
+    box(x+25, x+37, y+15, y+15+bh, c0, e, gc, 'front'); box(x+w-37, x+w-25, y+15, y+15+bh, c0, e, gc, 'front');
+    box(x+37, x+w-37, y+15, y+27, c0, e, gc, 'front'); box(x+37, x+w-37, y+15, y+15+bh, c0, c0+12, gc, 'front');
+    if (S.bare) box(x+37, x+w-37, y+15, y+15+bh, e-12, e, gc, 'front');
+  }
+  if (S.bare) return;                                           // no fronts: only the carcass and what is inside
+  if (om && u.t == 'tallFridge' && f.k == 'door'){
+    // integrated fridge: the appliance door is fixed behind the furniture door and opens with it
+    const a0 = (u.W - FRIDGE.w)/2, sp = fridgeSplit(u), top = 18 + FRIDGE.h;
+    const b0 = Math.max(y, 18), b1 = Math.min(y + h, top);
+    if (b1 - b0 > 100){
+      const lo = b0 < sp - 5 && b1 > sp + 5 ? [[b0, sp - 2], [sp + 2, b1]] : [[b0, b1]];
+      lo.forEach(([p, q]) => { box(Math.max(x, a0) + 5, Math.min(x + w, a0 + FRIDGE.w) - 5, p + 4, q - 4, -60, -4, WHITE, 'app');
+        box(Math.max(x, a0) + 40, Math.min(x + w, a0 + FRIDGE.w) - 40, p + 60, q - 60, -95, -60, '#e9eeef', 'app'); });
+    }
+  }
+  if (f.k == 'amdoor'){
+    box(x, x+w, y, y+h, 0, 30, '#b9bdc0', 'front');
+    const hx = f.side == 'L' ? x + 40 : x + w - 40;
+    box(hx-8, hx+8, y+h*.25, y+h*.85, 30, 70, '#8e9396', 'handle');
+    if (f.side == 'R') box(x + w*.25, x + w*.7, y + h*.55, y + h*.72, 30, 32, '#3a3d40', 'front');   // water dispenser
+    return;
+  }
+  if (f.k == 'blank'){ box(x, x+w, y, y+h, 0, DT, C.carc, 'front'); return; }
+  if (f.k == 'filler'){ box(x, x+w, y, y+h, 0, DT, C.door, 'front'); return; }
+  if (f.k == 'ret'){ box(x, x+DT, y, y+h, DT, DT + f.depth, C.door, 'front'); return; }   // return of the L filler
+  if (f.k == 'app'){ appRects(f.sub, x, y, w, h).forEach(q => box(q.a0, q.a1, q.b0, q.b1, q.z0, q.z1, q.c, q.tag)); return; }
+  if (f.k == 'oven'){
+    box(x, x+w, y, y+h, 0, DT, '#202224', 'front');
+    box(x+14, x+w-14, y+h-80, y+h-8, DT, DT+2, STEEL, 'front');
+    box(x+40, x+w-40, y+30, y+h-110, DT, DT+1, GLASS, 'front');
+    box(x+60, x+w-60, y+h-125, y+h-110, DT+1, DT+26, STEEL, 'handle');
+    return;
+  }
+  const m = rw(S, h, w);
+  if (m > 0 && f.k != 'glass'){
+    box(x, x+m, y, y+h, 0, DT, C.door, 'front');
+    box(x+w-m, x+w, y, y+h, 0, DT, C.door, 'front');
+    box(x+m, x+w-m, y, y+m, 0, DT, C.door, 'front');
+    box(x+m, x+w-m, y+h-m, y+h, 0, DT, C.door, 'front');
+    box(x+m, x+w-m, y+m, y+h-m, 0, DT-7, C.door, 'front');
+  } else if (f.k == 'glass'){
+    const g = Math.max(m, 50);
+    box(x, x+g, y, y+h, 0, DT, C.door, 'front'); box(x+w-g, x+w, y, y+h, 0, DT, C.door, 'front');
+    box(x+g, x+w-g, y, y+g, 0, DT, C.door, 'front'); box(x+g, x+w-g, y+h-g, y+h, 0, DT, C.door, 'front');
+    box(x+g, x+w-g, y+g, y+h-g, 0, DT-8, GLASS, 'glass');
+  } else box(x, x+w, y, y+h, 0, DT, C.door, 'front');
+  handleBox(f, m, S, C, box);
+}
+
+/* Handle positions follow the Gallagher rule: on shaker fronts always on the frame,
+   never on the thin centre panel. Doors: vertical on the stile; drawers: top rail;
+   lift doors: bottom rail. Slab fronts: same places, measured from the edge. */
+function handleSpot(f, m){
+  if (f.hp == 'none') return null;
+  const {x, y, w, h} = f, sh = m > 0;
+  if (f.hp == 'rail') return {vert:0, cx:x + w/2, cy: sh ? y + h - m/2 : (h > 300 ? y + h - 80 : y + h/2)};
+  if (f.hp == 'lift') return {vert:0, cx:x + w/2, cy: sh ? y + m/2 : y + 48};
+  const cx = f.side == 'L' ? (sh ? x + m/2 : x + 48) : (sh ? x + w - m/2 : x + w - 48);
+  const cy = f.hp == 'top' ? y + h - Math.min(160, h*.3) : f.hp == 'bottom' ? y + Math.min(160, h*.3) : y + h/2;
+  return {vert:1, cx, cy};
+}
+function handleBox(f, m, S, C, box){
+  if (S.handleType == 'none') return;
+  const s = handleSpot(f, m); if (!s) return;
+  if (S.handleType == 'knob'){ box(s.cx-16, s.cx+16, s.cy-16, s.cy+16, DT, DT+28, C.handle, 'handle'); return; }
+  const L = Math.min(s.vert ? 220 : 260, (s.vert ? f.h : f.w) * .5), t = 6;
+  if (s.vert) box(s.cx-t, s.cx+t, s.cy-L/2, s.cy+L/2, DT+20, DT+30, C.handle, 'handle');
+  else box(s.cx-L/2, s.cx+L/2, s.cy-t, s.cy+t, DT+20, DT+30, C.handle, 'handle');
+  // standoffs
+  const p = s.vert ? [[s.cx, s.cy-L/2+18],[s.cx, s.cy+L/2-18]] : [[s.cx-L/2+18, s.cy],[s.cx+L/2-18, s.cy]];
+  p.forEach(([a,b]) => box(a-4, a+4, b-4, b+4, DT, DT+20, C.handle, 'handle'));
+}
+
+/* Plan footprint (carcass only) in local coordinates */
+function extents(u){ return {ex:u.W, ez: UNITS[u.t].L ? (u.W2 || u.W) : u.D}; }
+
+/* Local (x,z) -> world (x,z). r: 0 back on the back wall (front faces +z), 1 back on
+   the right wall, 2 back on the front wall, 3 back on the left wall. */
+function toWorld(u, lx, lz){
+  const {ex, ez} = extents(u);
+  switch (u.r & 3){
+    case 0: return [u.x + lx, u.z + lz];
+    case 1: return [u.x + ez - lz, u.z + lx];
+    case 2: return [u.x + ex - lx, u.z + ez - lz];
+    default: return [u.x + lz, u.z + ex - lx];
+  }
+}
+function worldBoxes(u, S){
+  return parts(u, S).map(p => {
+    const a = toWorld(u, p.x0, p.z0), b = toWorld(u, p.x1, p.z1);
+    return {x0:Math.min(a[0],b[0]), x1:Math.max(a[0],b[0]), z0:Math.min(a[1],b[1]), z1:Math.max(a[1],b[1]), y0:p.y0 + u.elev, y1:p.y1 + u.elev, c:p.c, tag:p.tag};
+  });
+}
+/* world footprint rectangles of the carcass (2 for L units) */
+function footprint(u){
+  const def = UNITS[u.t], W2 = u.W2 || u.W, rects = [[0, u.W, 0, u.D]];
+  if (def.L) rects.push([0, u.D, u.D, W2]);
+  return rects.map(([x0,x1,z0,z1]) => { const a = toWorld(u, x0, z0), b = toWorld(u, x1, z1);
+    return {x0:Math.min(a[0],b[0]), x1:Math.max(a[0],b[0]), z0:Math.min(a[1],b[1]), z1:Math.max(a[1],b[1])}; });
+}
+function bbox(u){
+  const f = footprint(u);
+  return {x0:Math.min(...f.map(r=>r.x0)), x1:Math.max(...f.map(r=>r.x1)), z0:Math.min(...f.map(r=>r.z0)), z1:Math.max(...f.map(r=>r.z1))};
+}
+
+/* ---------- front elevation drawing (SVG) for the catalogue ---------- */
+function elevationSVG(u, S){
+  const def = UNITS[u.t], C = {door:COLORS.door[S.door][1], handle:COLORS.handle[S.handle][1], top:COLORS.worktop[S.worktop][1], carc:COLORS.carcass[S.carcass][1]};
+  const L = !!def.L, W2 = u.W2 || u.W;
+  // for L units draw both legs unfolded side by side: leg B on the left, leg A on the right
+  const faceW = L ? (W2 + u.W - 2*u.D) : u.W;
+  const plinth = (def.layer == 'base' || def.layer == 'tall') ? u.elev : 0, wt = def.layer == 'base' ? S.wt : 0;
+  const H = u.H, totH = H + plinth + wt, pad = 70;
+  const vbW = faceW + 2*pad + 150, vbH = totH + 2*pad + 90;
+  const Y = y => pad + wt + H - y;           // y from carcass bottom -> svg
+  let s = `<svg viewBox="${-pad} 0 ${vbW} ${vbH}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${def.label} front elevation" font-family="Inter,sans-serif">`;
+  s += `<rect x="0" y="${Y(H)}" width="${faceW}" height="${H}" fill="${C.carc}" stroke="#0006" stroke-width="2"/>`;
+  if (plinth) s += `<rect x="0" y="${Y(0)}" width="${faceW}" height="${plinth}" fill="${C.door}" opacity=".8" stroke="#0005" stroke-width="2"/>`;
+  if (wt) s += `<rect x="-10" y="${Y(H) - wt}" width="${faceW + 20}" height="${wt}" fill="${C.top}" stroke="#0005" stroke-width="2"/>`;
+  if (wt && (u.t == 'hob' || u.t == 'ovenBase')){ const hw = Math.min(590, u.W - 60); s += `<rect x="${(u.W - hw)/2}" y="${Y(H) - wt - 8}" width="${hw}" height="8" fill="${BLACK}"/>`; }
+  fronts(u).forEach(f => {
+    // unfold: leg B (seen from the front, its corner is on the right) on the left, leg A on the right
+    const x = !L ? f.x : f.face == 'B' ? (W2 - f.x - f.w) : (W2 - u.D + f.x - u.D);
+    const side = L && f.face == 'B' ? (f.side == 'L' ? 'R' : 'L') : f.side;   // leg B is drawn mirrored
+    s += frontSVG(Object.assign({}, f, {x, side}), S, C, Y);
+  });
+  if (L){ const cx = W2 - u.D; s += `<path d="M${cx} ${Y(H)}V${Y(0)}" stroke="#c0392b" stroke-width="3" stroke-dasharray="14 10"/><text x="${cx}" y="${Y(H) - wt - 16}" text-anchor="middle" font-size="34" fill="#c0392b">corner</text>`; }
+  // dimensions
+  const dy = Y(0) + plinth + 50;
+  s += dimH(0, faceW, dy, L ? `${W2} + ${u.W} (L)` : `${u.W}`);
+  s += dimV(faceW + 60, Y(H), Y(0), `${H}`);
+  if (plinth) s += dimV(faceW + 60, Y(0), Y(0) + plinth, `${plinth}`, 1);
+  return s + '</svg>';
+}
+function frontSVG(f, S, C, Y){
+  const {x, w, h} = f, y = Y(f.y + f.h);
+  if (f.k == 'blank') return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${C.carc}" stroke="#0005" stroke-width="2"/>`;
+  if (f.k == 'amdoor'){ const hx = f.side == 'L' ? x + 32 : x + w - 48;
+    return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#b9bdc0" stroke="#0007" stroke-width="2"/><rect x="${hx}" y="${y + h*.15}" width="16" height="${h*.6}" rx="8" fill="#8e9396"/>` +
+      (f.side == 'R' ? `<rect x="${x + w*.25}" y="${y + h*.28}" width="${w*.45}" height="${h*.17}" fill="#3a3d40"/>` : ''); }
+  if (f.k == 'ret') return `<rect x="${x}" y="${y}" width="${DT}" height="${h}" fill="${shade(C.door, .75)}" stroke="#0007" stroke-width="2"/><text x="${x + 9}" y="${y - 8}" text-anchor="middle" font-size="26" fill="#9c6446">↑${f.depth}</text>`;
+  if (f.k == 'filler') return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${C.door}" stroke="#0006" stroke-width="2"/><path d="M${x} ${y}l${w} ${h}M${x} ${y+h}l${w} ${-h}" stroke="#0003" stroke-width="2"/>`;
+  if (f.k == 'app') return appRects(f.sub, x, f.y, w, h).map(q => `<rect x="${q.a0}" y="${Y(q.b1)}" width="${q.a1 - q.a0}" height="${q.b1 - q.b0}" ${q.tag == 'handle' ? 'rx="7"' : ''} fill="${q.c}" ${q.z0 == 0 ? 'stroke="#000" stroke-width="2"' : ''}/>`).join('');
+  if (f.k == 'oven') return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#202224" stroke="#000" stroke-width="2"/><rect x="${x+14}" y="${y+8}" width="${w-28}" height="72" fill="${STEEL}"/><rect x="${x+40}" y="${y+110}" width="${w-80}" height="${h-140}" rx="8" fill="${GLASS}"/><rect x="${x+60}" y="${y+112}" width="${w-120}" height="14" rx="7" fill="${STEEL}"/>`;
+  let s = `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${C.door}" stroke="#0006" stroke-width="2"/>`;
+  const m = rw(S, h, w);
+  if (f.k == 'glass'){ const g = Math.max(m, 50); s += `<rect x="${x+g}" y="${y+g}" width="${w-2*g}" height="${h-2*g}" fill="${GLASS}" opacity=".85"/>`; }
+  else if (m > 0 && h - 2*m > 8) s += `<rect x="${x+m}" y="${y+m}" width="${w-2*m}" height="${h-2*m}" fill="#000" opacity=".08"/><path d="M${x+m} ${y+h-m}V${y+m}H${x+w-m}" stroke="#000" stroke-opacity=".35" stroke-width="4" fill="none"/><path d="M${x+m} ${y+h-m}H${x+w-m}V${y+m}" stroke="#fff" stroke-opacity=".35" stroke-width="3" fill="none"/>`;
+  if (S.handleType != 'none'){
+    const p = handleSpot(f, m);
+    if (p){
+      const cx = p.cx, cy = Y(p.cy);
+      if (S.handleType == 'knob') s += `<circle cx="${cx}" cy="${cy}" r="15" fill="${C.handle}" stroke="#0004" stroke-width="2"/>`;
+      else { const L = Math.min(p.vert ? 220 : 260, (p.vert ? h : w) * .5);
+        s += p.vert ? `<rect x="${cx-7}" y="${cy-L/2}" width="14" height="${L}" rx="7" fill="${C.handle}" stroke="#0003" stroke-width="2"/>`
+                    : `<rect x="${cx-L/2}" y="${cy-7}" width="${L}" height="14" rx="7" fill="${C.handle}" stroke="#0003" stroke-width="2"/>`; }
+    }
+  }
+  return s;
+}
+function dimH(x0, x1, y, t){ return `<path d="M${x0} ${y}H${x1}M${x0} ${y-14}V${y+14}M${x1} ${y-14}V${y+14}" stroke="var(--mute)" stroke-width="2"/><text x="${(x0+x1)/2}" y="${y-12}" text-anchor="middle" font-size="40" font-weight="600" fill="var(--ink)">${t}</text>`; }
+function dimV(x, y0, y1, t, small){ return `<path d="M${x} ${y0}V${y1}M${x-14} ${y0}H${x+14}M${x-14} ${y1}H${x+14}" stroke="var(--mute)" stroke-width="2"/><text x="${x+16}" y="${(y0+y1)/2+14}" font-size="${small?30:40}" font-weight="${small?400:600}" fill="${small?'var(--mute)':'var(--ink)'}">${t}</text>`; }
+
+window.GU = {G, DT, COLORS, fronts, parts, worldBoxes, footprint, bbox, extents, toWorld, elevationSVG, ovenOf, ovenKind, ovenLabel, doorOptions, doorsOf, doorKey, doorLabel, cornerDoor, CORNER_OFF, displayDoors};
+})();
