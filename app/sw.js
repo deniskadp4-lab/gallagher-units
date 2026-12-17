@@ -2,10 +2,11 @@
    RELEASE: change VERSION on every publish. The browser sees the new sw.js, downloads all
    files again in the background, and the app switches to the new version (with an
    "Updated to ..." message). */
-const VERSION = 'v1.0.9';
+const VERSION = 'v1.0.10';
 const CACHE = 'gallagher-' + VERSION;
 const FILES = [
   './', './index.html', './app.js', './units.js', './units-data.js', './oven-data.js', './doors-data.js', './gl3d.js', './vendor/three/three.module.js', './vendor/three/three.core.js',
+  './vendor/three/addons/environments/RoomEnvironment.js', './vendor/three/addons/math/SimplexNoise.js', './vendor/three/addons/postprocessing/EffectComposer.js', './vendor/three/addons/postprocessing/GTAOPass.js', './vendor/three/addons/postprocessing/MaskPass.js', './vendor/three/addons/postprocessing/OutputPass.js', './vendor/three/addons/postprocessing/Pass.js', './vendor/three/addons/postprocessing/RenderPass.js', './vendor/three/addons/postprocessing/ShaderPass.js', './vendor/three/addons/shaders/CopyShader.js', './vendor/three/addons/shaders/GTAOShader.js', './vendor/three/addons/shaders/OutputShader.js', './vendor/three/addons/shaders/PoissonDenoiseShader.js', 
   './oven-units.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
   '../assets/gallagher-logo-copper.png'
 ];
