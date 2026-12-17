@@ -365,6 +365,7 @@ function parts(u, S){
   const C = {door:COLORS.door[S.door][1], handle:COLORS.handle[S.handle][1], top:COLORS.worktop[S.worktop][1], carc:COLORS.carcass[S.carcass][1]};
   const B = (x0,x1,y0,y1,z0,z1,c,tag) => { const o = {x0:Math.min(x0,x1),x1:Math.max(x0,x1),y0,y1,z0:Math.min(z0,z1),z1:Math.max(z0,z1),c,tag}; out.push(o); return o; };
   const onFloor = def.layer == 'base' || def.layer == 'tall', L = !!def.L;
+  const RAILS = !L && (K == 'sink' || K == 'hob' || K == 'ovenBase');
   /* carcass: solid when closed. Open or without fronts it is built the Gallagher way:
      gables full height and full depth, top / bottom / shelves inside the gables,
      18 mm back with the rear void behind it (shelf depth = D - void - 18). */
@@ -410,11 +411,24 @@ function parts(u, S){
       // (height − 315) on clips stands on the bottom; above it the open niche for the bowl.
       // Top: a 100 rail flat at the front, a 100 rail upright at the back of the gables.
       B(T, W - T, T, T + H - 315, SINK_BACK - T, SINK_BACK, back, 'carcass');
-      B(T, W - T, H - T, H, D - 100, D, cc, 'carcass');
-      B(T, W - T, H - 100, H, 0, T, cc, 'carcass');
     } else {
-      B(T, W - T, H - T, H, 0, D, cc, 'carcass');
+      if (!RAILS) B(T, W - T, H - T, H, 0, D, cc, 'carcass');
       B(T, W - T, u.t == 'tallDisplay' ? 0 : T, H - T, rv, rv + T, back, 'carcass');
+    }
+    // hob, oven base and sink units (Denis, photos 2026-12-17): no top board, two ribbed aluminium bars
+    // instead (front and back), each held by a grey plastic bracket screwed to the inside of each gable
+    if (RAILS){
+      const bar = z0 => { const z1 = z0 + BAR_W;
+        B(T, W - T, H - BAR_T, H, z0, z1, NICKEL, 'pin');
+        for (let r = 1; r < 6; r++){ const z = z0 + r*BAR_W/6; B(T + 2, W - T - 2, H, H + 0.3, z - 0.6, z + 0.6, '#a9adb0', 'pin'); }   // ribs
+        [[T, T + 12], [W - T - 12, W - T]].forEach(([a, b]) => {
+          B(a, b, H - BAR_T - 6, H, z0 - 4, z1 + 4, BRACKET, 'clip');                                   // holds the bar end
+          const g = a == T ? [T, T + 5] : [W - T - 5, W - T];
+          B(g[0], g[1], H - 62, H - BAR_T - 6, z0 + 2, z1 - 2, BRACKET, 'clip');                        // upright on the gable
+          B(g[0], g[1], H - BAR_T - 22, H - BAR_T - 6, z0 - 14, z1 + 14, BRACKET, 'clip'); });          // the wide top of the triangle
+      };
+      if (!def.gola) bar(D - BAR_W - 2);   // Gola: the channel profile is at the top front, so only the back bar
+      bar(K == 'sink' ? 2 : rv + T + 2);
     }
     // shelves (fixed / loose on pins / on clips), the shelf-pin holes in both gables
     const p = shelfPlan(u);
@@ -434,10 +448,17 @@ function parts(u, S){
   // front pair just behind the plinth, back pair 50 from the back; from 900 wide another pair in the middle.
   // L corners: a pair at each end + a pair at the inner corner.
   if (onFloor && u.elev > 0){
-    const leg = (cx, cz) => { const e = -u.elev, LC = '#1c1d1f';
-      B(cx - 20, cx + 20, e + 8, -4, cz - 14, cz + 14, LC, 'leg'); B(cx - 14, cx + 14, e + 8, -4, cz - 20, cz + 20, LC, 'leg');   // Ø40 column
-      B(cx - 28, cx + 28, e, e + 8, cz - 20, cz + 20, LC, 'leg'); B(cx - 20, cx + 20, e, e + 8, cz - 28, cz + 28, LC, 'leg');   // foot
-      B(cx - 30, cx + 30, -4, 0, cz - 30, cz + 30, LC, 'leg'); };                                                                // plate under the carcass
+    // leg as in Denis's photo: plastic plate with two screw ears under the bottom, a collar, a dark tube,
+    // a threaded end and a toothed foot that turns to set the height
+    const leg = (cx, cz) => { const e = -u.elev, LC = '#232426', TB = '#3b3d40', disc = (r, y0, y1, c, n = 8) => circ(r, n).forEach(([a, b]) => B(cx - a, cx + a, y0, y1, cz - b, cz + b, c, 'leg'));
+      disc(26, -6, 0, LC); B(cx - 38, cx + 38, -4, 0, cz - 10, cz + 10, LC, 'leg');          // plate + ears
+      disc(21, -20, -6, LC);                                                                      // collar
+      const th = Math.max(e + 26, Math.min(-30, e + 60));
+      disc(15, th, -20, TB);                                                                      // tube
+      for (let y = e + 20; y < th; y += 4) disc(13.5, y, y + 2.6, TB, 6);                         // thread
+      disc(12.5, e + 20, th, TB, 6);
+      disc(22, e, e + 18, LC); for (let i = 0; i < 12; i++){ const a = i*Math.PI/6, x = cx + 23*Math.cos(a), z = cz + 23*Math.sin(a);
+        B(x - 2, x + 2, e + 2, e + 16, z - 2, z + 2, LC, 'leg'); } };                             // toothed foot
     const s = 40, zf = D - 100, zb = 70;          // centres: 20 from the gable + half the leg; front behind the plinth (D-78)
     const pair = (cx) => { leg(cx, zf); leg(cx, zb); };
     if (!L){ pair(s); pair(W - s); if (W >= 900) pair(W / 2); }
@@ -612,6 +633,7 @@ function shelvesOf(u){
    Returns {sh:[{y, z0, z1, k}], holes:[{y, z, d}], pins:[{y, z}]}; z from the back (0) to the front (D). */
 /* sink: front face of the removable back panel, from the back (clip holes 130 from the back) */
 const SINK_BACK = 130;
+const BAR_W = 30, BAR_T = 10, BRACKET = '#cfd1d0';   // aluminium top bar of hob / oven base / sink units (look, from Denis's photo)
 function shelfPlan(u){
   const {H, D} = u, def = UNITS[u.t] || {}, rv = def.rvoid || 0, T = 18, SD = D - rv - T, zb = rv + T, K = kindOf(u);
   const out = {sh:[], holes:[], pins:[]};
