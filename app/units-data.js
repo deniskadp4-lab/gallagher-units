@@ -1,7 +1,9 @@
 /* Standard unit sizes: [min, max, default] in mm, hStd = the heights to pick from,
    rvoid = rear void behind the back. Shelf depth = depth - rear void - 18 mm board.
    Sources:
-   - Widths, wall / top box / display sizes, rear voids: Sheetwise (STD_UNIT_RANGES, Denis's own site).
+   - Widths, wall / display sizes, rear voids: Gallagher's own standard ranges.
+   - Top box (Denis, 2026-12-17): door in the middle, 2.5 top + 2.5 bottom, so carcass = standard door + 5
+     (door heights 215-650 of OS Doors / Uform / Springhill, data/door_sizes.json).
    - Base units (Denis, 2026-12-16): height 720 only (drawer unit 360 or 720), depth fixed 570.
    - Tall larder / fridge / oven (Denis, 2026-12-16): carcass heights from the Oven tall units
      section - 1965, 2145, 2150, 2155 (+ legs).
@@ -23,12 +25,14 @@ const WALL_HS = [575, 720, 900], WALL_H = [575, 900, 720];
 const BASE = {group:'Base units', layer:'base', d:[570,570,570], dFixed:true, h:[720,720,720], hStd:[720], hFixed:true};
 const GOLA = {group:'Gola units', layer:'base', d:[570,570,570], dFixed:true, h:[755,755,755], hStd:[755], hFixed:true, gola:'h',
   note:'Gola (handleless): Springhill Gola grid, base 755 high, fronts 715 under the Gola channel. No handles. Profile colour follows the handle colour (Copper = Brass, Black = Graphite, Chrome = Aluminium).'};
+/* top box carcass heights: standard door heights 215-650 (OS Doors, Uform, Springhill) + 5 (2.5 top and bottom) */
+const TOPBOX_H = [...new Set([215,283,355,415,450,490,495,500,535,570,571,632,645,650].map(h => h + 5))];
 window.UNITS = {
   base:        Object.assign({}, BASE, {label:'Base unit',              w:[150,1000,600], rvoid:82}),
   drawer:      Object.assign({}, BASE, {label:'Drawer unit',            w:[150,1000,600], h:[360,720,720], hStd:[360,720], rvoid:82, dl:true,
                 note:'Front layouts: Springhill kitchen grid standard sizes. A 360 drawer unit takes one 355 drawer.'}),
   hob:         Object.assign({}, BASE, {label:'Hob unit',               w:[150,1000,600], rvoid:82, dl:true,
-                note:'Sheetwise has no separate hob unit: drawer unit with the hob shown on the worktop.'}),
+                note:'Hob unit = drawer unit sizes, with the hob shown on the worktop.'}),
   sink:        Object.assign({}, BASE, {label:'Sink unit',              w:[300,1000,600], rvoid:27, note:'Sink unit: shelf 525 deep (570 − 525 − 18 solid back = 27 void).'}),
   binUnit:     Object.assign({}, BASE, {label:'Bin unit',               w:[150,1000,600], rvoid:47,
                 note:'Pull-out bin: 505 inside depth (570 − 505 − 18 solid back = 47 void).'}),
@@ -38,7 +42,7 @@ window.UNITS = {
   wall:        {label:'Wall unit',              group:'Wall units', layer:'wall', w:[150,1000,600], d:[180,400,300], h:WALL_H, hStd:WALL_HS, hFixed:true, rvoid:5},
   cornerWall:  {label:'Wall corner unit (L)',   group:'Wall units', layer:'wall', w:[600,900,600], w2:[600,900,600], w2Label:'Second width', d:[200,400,300], h:WALL_H, hStd:WALL_HS, hFixed:true, rvoid:20, L:true, note:'Sizes from the Gallagher Corner Unit Calculator: 180° (crocodile) hinges, gutter between the doors (none, or door material fixed to the door on top).'},
   shallowWall: {label:'Shallow wall unit',      group:'Wall units', layer:'wall', w:[300,1000,450], d:[120,250,180], h:WALL_H, hStd:WALL_HS, hFixed:true, rvoid:5},
-  topBox:      {label:'Top box',                group:'Wall units', layer:'wall', w:[300,1000,600], d:[250,600,300], h:[200,700,360],   hStd:[290,300,355,360,460,480,500,502], rvoid:5},
+  topBox:      {label:'Top box',                group:'Wall units', layer:'wall', w:[300,1000,600], d:[250,600,300], h:[220,655,360],   hStd:TOPBOX_H, hFixed:true, rvoid:5, note:'Top box heights = standard door heights (OS Doors, Uform, Springhill) + 5: door in the middle, 2.5 top and bottom.'},
   tallLarder:  {label:'Tall larder',            group:'Tall units', layer:'tall', w:[300,1000,600], d:[300,700,570], h:[1965,2155,2145], hStd:TALL_H, hFixed:true, rvoid:27, ovenH:true, doorSel:3},
   tallFridge:  {label:'Tall fridge housing',    group:'Tall units', layer:'tall', w:[600,600,600], d:[300,700,570], h:[1965,2155,2145], hStd:TALL_H, hFixed:true, rvoid:27, ovenH:true, doorSel:2, ff:true},
   tallOven:    {label:'Tall oven housing',      group:'Tall units', layer:'tall', w:[300,1000,600], d:[300,700,570], h:[1965,2155,2145], hStd:TALL_H, hFixed:true, rvoid:27, ovenH:true, oven:true,
@@ -63,4 +67,4 @@ window.UNITS = {
   amFridge:    {label:'American fridge',        group:'Appliances', layer:'floor', w:[830,1000,912], d:[600,800,720], h:[1700,1950,1790], hStd:[1780,1790,1830], rvoid:0,
                 note:'Free-standing appliance (typical size). Check the real model. Leave about 50 mm above it and 25 mm each side for air.'}
 };
-window.UNIT_SOURCE = 'Sheetwise (widths, wall units), Gallagher base rules, Oven tall units heights';
+window.UNIT_SOURCE = 'Gallagher standard sizes and rules, standard door heights (OS Doors, Uform, Springhill), Oven tall units heights';

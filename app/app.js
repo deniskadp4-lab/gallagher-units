@@ -171,8 +171,9 @@ function sizeControls(t, sz, scope){
   const d = UNITS[t];
   const chips = (field, list, v) => list.map(x => `<button class="chip" data-${scope}="${field}" data-v="${x}" aria-pressed="${x == v}">${x}</button>`).join('');
   const quickW = [300,400,450,500,600,800,900,1000].filter(x => x >= d.w[0] && x <= d.w[1]);
-  const hLabel = d.ovenH ? 'Height — as in Oven tall units (+ legs)' : d.hFixed ? 'Height' : d.layer == 'floor' ? 'Height — typical models' : 'Height — Sheetwise standard heights';
+  const hLabel = d.ovenH ? 'Height — as in Oven tall units (+ legs)' : d.hFixed ? 'Height' : d.layer == 'floor' ? 'Height — typical models' : 'Height — standard heights';
   let h = `<label class="f">${hLabel}</label><div class="chips">${chips('H', d.hStd, sz.H)}</div>`;
+  if (t == 'topBox') h += `<p class="hint">Door ${sz.H - 5} (standard door + 2.5 top and bottom).</p>`;
   if (d.hFixed && d.dFixed) h += `<p class="hint">Depth ${d.d[2]} mm (fixed).</p>`;
   else h += `<div class="row">${d.hFixed ? `<div><label class="f">Depth</label><p class="hint" style="margin:6px 0 0">${d.dFixed ? d.d[2] + ' mm (fixed)' : ''}</p></div>` :
       `<div><label class="f" for="${scope}H">Other height (${d.h[0]}–${d.h[1]})</label><input type="number" id="${scope}H" data-${scope}="H" min="${d.h[0]}" max="${d.h[1]}" step="1" value="${sz.H}"></div>`}
