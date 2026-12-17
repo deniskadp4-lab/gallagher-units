@@ -115,7 +115,8 @@ function kindOf(b, shell, name){
   if (t == 'hole') return 'hole';
   if (t == 'hob' || t == 'leg') return 'matteBlack';
   if (t == 'pin' || t == 'hinge') return 'steel';
-  if (t == 'handle' || t == 'tap' || t == 'sink' || isMetal(c)) return c == '#1c1c1c' ? 'blackMetal' : c == '#6e7377' ? 'darkMetal' : 'metal';
+  if (t == 'sink' || t == 'tap') return 'brushed';
+  if (t == 'handle' || isMetal(c)) return c == '#1c1c1c' ? 'blackMetal' : c == '#6e7377' ? 'darkMetal' : 'metal';
   if (t == 'app') return c == '#2b2d2f' ? 'darkMetal' : 'enamel';
   if (t == 'top') return isWood(c) ? 'woodTop' : c == '#b4b1aa' ? 'concrete' : 'stone';
   if (isWood(c)) return t == 'carcass' ? 'woodCarc' : 'wood';
@@ -140,6 +141,7 @@ function materials(){
     matteBlack: P({roughness:0.6}),
     hole:       P({roughness:0.95}),                       // shelf-pin holes: flat dark dots
     steel:      P({metalness:0.35, roughness:0.38}),       // hinges, shelf pins: nickel-plated steel, light
+    brushed:    P({metalness:0.45, roughness:0.32}),       // stainless sink and tap: light, brushed
     blackGlass: P({roughness:0.06, clearcoat:1, clearcoatRoughness:0.03}),
     enamel:     P({roughness:0.28, clearcoat:0.5, clearcoatRoughness:0.2}),
     glass:      P({roughness:0.04, transparent:true, opacity:0.28, depthWrite:false, clearcoat:1, clearcoatRoughness:0.02}),

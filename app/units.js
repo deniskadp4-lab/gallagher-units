@@ -371,7 +371,11 @@ function parts(u, S){
   const app = u.t == 'amFridge', cc = app ? '#a9adb0' : C.carc, inside = S.open || S.bare;
   const back = C.carc, T = 18,   // 18 mm solid back: the same board as the carcass
     rv = def.rvoid || 0;
-  if (!inside) { B(0, W, 0, H, 0, D, cc, 'carcass'); if (L) B(0, D, 0, H, D, W2, C.carc, 'carcass'); }
+  if (!inside && K == 'sink' && def.layer == 'base' && S.wt > 0){
+    // closed sink unit: room at the top for the bowl, which is seen through the worktop cut-out
+    B(0, T, 0, H, 0, D, cc, 'carcass'); B(W - T, W, 0, H, 0, D, cc, 'carcass'); B(T, W - T, 0, H - 200, 0, D, cc, 'carcass');
+  }
+  else if (!inside) { B(0, W, 0, H, 0, D, cc, 'carcass'); if (L) B(0, D, 0, H, D, W2, C.carc, 'carcass'); }
   else if (app){
     const t = 30, bz = 40, inner = '#eef1f2';
     B(0, t, 0, H, 0, D, cc, 'carcass'); B(W - t, W, 0, H, 0, D, cc, 'carcass');
@@ -401,8 +405,17 @@ function parts(u, S){
     B(0, T, 0, H, 0, D, cc, 'carcass'); B(W - T, W, 0, H, 0, D, cc, 'carcass');
     // the bifold unit stands on the worktop with no bottom: the worktop is its floor
     if (u.t != 'tallDisplay') B(T, W - T, 0, T, 0, D, cc, 'carcass');
-    B(T, W - T, H - T, H, 0, D, cc, 'carcass');
-    B(T, W - T, u.t == 'tallDisplay' ? 0 : T, H - T, rv, rv + T, back, 'carcass');
+    if (K == 'sink'){
+      // sink (Denis's workshop data): no top and no solid back. A removable back panel 405 high
+      // (height − 315) on clips stands on the bottom; above it the open niche for the bowl.
+      // Top: a 100 rail flat at the front, a 100 rail upright at the back of the gables.
+      B(T, W - T, T, T + H - 315, SINK_BACK - T, SINK_BACK, back, 'carcass');
+      B(T, W - T, H - T, H, D - 100, D, cc, 'carcass');
+      B(T, W - T, H - 100, H, 0, T, cc, 'carcass');
+    } else {
+      B(T, W - T, H - T, H, 0, D, cc, 'carcass');
+      B(T, W - T, u.t == 'tallDisplay' ? 0 : T, H - T, rv, rv + T, back, 'carcass');
+    }
     // shelves (fixed / loose on pins / on clips), the shelf-pin holes in both gables
     const p = shelfPlan(u);
     p.sh.forEach(s => B(T, W - T, s.y, s.y + T, s.z0, s.z1, cc, 'carcass'));
@@ -439,21 +452,49 @@ function parts(u, S){
   }
   // worktop
   if (def.layer == 'base' && S.wt > 0){
-    const wd = D + DT + 20;
-    B(0, W, H, H + S.wt, 0, wd, C.top, 'top');
-    if (L) B(0, wd, H, H + S.wt, wd, W2, C.top, 'top');
-    const y = H + S.wt;
-    if (K == 'hob' || K == 'ovenBase'){          // an oven base always has a hob on top
-      const hw = Math.min(590, W - 60) / 2, cx = W/2, cz = wd/2;
-      B(cx-hw, cx+hw, y, y+6, cz-255, cz+255, BLACK, 'hob');
-      [[-.5,-.5],[.5,-.5],[-.5,.5],[.5,.5]].forEach(([a,b]) => B(cx+a*hw-55, cx+a*hw+55, y+6, y+7, cz+b*255-55, cz+b*255+55, '#3a3d40', 'hob'));
-    }
+    const wd = D + DT + 20, y = H + S.wt;
     if (K == 'sink'){
-      const sw = Math.min(W - 120, 780) / 2, cx = W/2, cz = wd/2 + 10;
-      B(cx-sw, cx+sw, y, y+3, cz-230, cz+230, STEEL, 'sink');
-      B(cx-sw+30, cx+sw-30, y+3, y+4, cz-200, cz+200, '#6e7377', 'sink');
-      B(cx-14, cx+14, y, y+260, 40, 70, STEEL, 'tap');
-      B(cx-14, cx+14, y+240, y+260, 40, 190, STEEL, 'tap');
+      /* inset stainless sink: rim on the worktop, the bowl goes down through a cut-out into the open
+         niche (in front of the back rail, behind the front rail); a drainer from 760 wide; tap on the deck */
+      const ow = Math.min(W - 100, 860), cx = W/2, x0 = cx - ow/2, x1 = cx + ow/2, z0 = 40, z1 = Math.min(wd - 50, 550);
+      const drain = ow >= 760, bx0 = x0 + 30, bx1 = drain ? bx0 + 400 : x1 - 30, bz0 = z0 + 60, bz1 = Math.min(z1 - 30, D - 105), bd = 180;
+      // worktop round the cut-out
+      B(0, bx0, H, y, 0, wd, C.top, 'top'); B(bx1, W, H, y, 0, wd, C.top, 'top');
+      B(bx0, bx1, H, y, 0, bz0, C.top, 'top'); B(bx0, bx1, H, y, bz1, wd, C.top, 'top');
+      if (L) B(0, wd, H, y, wd, W2, C.top, 'top');
+      // rim (1.5 mm) round the opening
+      B(x0, bx0, y, y + 1.5, z0, z1, STEEL, 'sink'); B(bx1, x1, y, y + 1.5, z0, z1, STEEL, 'sink');
+      B(bx0, bx1, y, y + 1.5, z0, bz0, STEEL, 'sink'); B(bx0, bx1, y, y + 1.5, bz1, z1, STEEL, 'sink');
+      // bowl: walls and bottom, the waste in the middle
+      const yb = y - bd;
+      B(bx0, bx0 + 1, yb, y, bz0, bz1, STEEL, 'sink'); B(bx1 - 1, bx1, yb, y, bz0, bz1, STEEL, 'sink');
+      B(bx0, bx1, yb, y, bz0, bz0 + 1, STEEL, 'sink'); B(bx0, bx1, yb, y, bz1 - 1, bz1, STEEL, 'sink');
+      B(bx0, bx1, yb - 1, yb, bz0, bz1, STEEL, 'sink');
+      const wx = (bx0 + bx1)/2, wz = (bz0 + bz1)/2;
+      circ(45, 10).forEach(([a, b]) => B(wx - a, wx + a, yb, yb + 0.6, wz - b, wz + b, '#8d9296', 'sink'));
+      circ(20).forEach(([a, b]) => B(wx - a, wx + a, yb + 0.6, yb + 1.2, wz - b, wz + b, '#2a2c2e', 'hob'));
+      // drainer: ribs running to the bowl
+      if (drain) for (let rx = bx1 + 40; rx < x1 - 35; rx += 42) B(rx, rx + 16, y + 1.5, y + 3, z0 + 70, z1 - 60, STEEL, 'sink');
+      // tap on the deck behind the bowl: round body, spout over the bowl, lever
+      const tz = z0 + 30;
+      circ(16).forEach(([a, b]) => B(wx - a, wx + a, y + 1.5, y + 12, tz - b, tz + b, STEEL, 'tap'));
+      circ(13).forEach(([a, b]) => B(wx - a, wx + a, y + 12, y + 300, tz - b, tz + b, STEEL, 'tap'));
+      B(wx - 11, wx + 11, y + 278, y + 300, tz, wz, STEEL, 'tap');
+      B(wx - 10, wx + 10, y + 245, y + 290, wz - 22, wz, STEEL, 'tap');
+      B(wx + 13, wx + 70, y + 180, y + 190, tz - 5, tz + 5, STEEL, 'tap');
+    } else {
+      B(0, W, H, y, 0, wd, C.top, 'top');
+      if (L) B(0, wd, H, y, wd, W2, C.top, 'top');
+    }
+    if (K == 'hob' || K == 'ovenBase'){          // an oven base always has a hob on top
+      /* induction hob: black glass 590 x 520 with a ground edge, four zones as light rings, touch controls */
+      const hw = Math.min(590, W - 60) / 2, cx = W/2, cz = wd/2;
+      B(cx - hw, cx + hw, y, y + 5, cz - 260, cz + 260, BLACK, 'hob');
+      const ring = (x, z, r) => { circ(r, 16).forEach(([a, b]) => B(x - a, x + a, y + 5, y + 5.2, z - b, z + b, '#767b80', 'hobmark'));
+        circ(r - 3, 16).forEach(([a, b]) => B(x - a, x + a, y + 5.2, y + 5.4, z - b, z + b, BLACK, 'hob')); };
+      const zx = hw * .48;
+      ring(cx - zx, cz - 105, 105); ring(cx - zx, cz + 115, 80); ring(cx + zx, cz - 105, 80); ring(cx + zx, cz + 115, 105);
+      for (let i = -3; i <= 3; i++) B(cx + i*26 - 6, cx + i*26 + 6, y + 5, y + 5.3, cz + 228, cz + 236, '#c9cdd0', 'hobmark');   // touch slider
     }
   }
   // fronts
@@ -466,6 +507,8 @@ function GL3D_RGB(h){ h = h.replace('#',''); return [0,2,4].map(i => parseInt(h.
 const GLASS2 = '#cfdcdf', WHITE = '#f4f5f4';
 /* a round hole drawn flat on the gable face: a cross and a square (near round) */
 const dot = r => [[r, r*.42], [r*.42, r], [r*.72, r*.72]];
+/* a finer round shape for bigger circles (hob zones, sink waste, tap): six rectangles with their corners on the circle */
+const circ = (r, n = 6) => Array.from({length:n}, (_, i) => (i + .5) * Math.PI / 2 / n).map(a => [r * Math.cos(a), r * Math.sin(a)]);
 const HOLE = '#141516', PIN = '#b9bcbf', CLIP = '#efefec', NICKEL = '#c9ccce';   // shelf-pin hole, pin, plastic clip, hinge steel
 
 /* Hinges (look only), Blum CLIP top style: Ø35 cup bored 22.5 in from the door edge, the arm clipped
@@ -559,10 +602,13 @@ function shelvesOf(u){
      (System 32), group centre 348 up on a 720 gable (keeps its proportion), rows 135 and 420 from the front.
    - wall unit (+ shallow, wall corner): holes at H/3, H/2, 2H/3, rows 53 from the back and 50 from the front;
      2 loose shelves (on H/3 and 2H/3), the wall corner 1 (H/2).
-   - sink: no pins, one fixed shelf 300 deep on plastic clips (Ø3 holes), 295 up, 115 back from the front.
+   - sink: bottom 470, no pins: a removable shelf 300 deep on plastic clips (Ø3 holes), 295 up, 115 back
+     from the front, and a removable back panel 405 high on clips (no solid back).
    - tall larder: 3 fixed (bottom, top, one in the middle) + 4 loose shelves, holes in groups of 5, 32 apart.
    A loose shelf rests on its pins: shelf bottom = hole centre + 3.5.
    Returns {sh:[{y, z0, z1, k}], holes:[{y, z, d}], pins:[{y, z}]}; z from the back (0) to the front (D). */
+/* sink: front face of the removable back panel, from the back (clip holes 130 from the back) */
+const SINK_BACK = 130;
 function shelfPlan(u){
   const {H, D} = u, def = UNITS[u.t] || {}, rv = def.rvoid || 0, T = 18, SD = D - rv - T, zb = rv + T, K = kindOf(u);
   const out = {sh:[], holes:[], pins:[]};
@@ -581,6 +627,8 @@ function shelfPlan(u){
       const y = 295 * H / 720, z0 = D - 115 - 300;
       out.sh.push({y, z0, z1:z0 + 300, k:'clip'});
       [D - 380, D - 150].forEach(z => { out.holes.push({y:y - 5, z, d:3}); out.pins.push({y:y - 5, z, clip:1}); });
+      // the removable back panel: clips at 50 and 355 up, 130 from the back (in front of the panel)
+      [50, 355].forEach(h => { const yy = h * H / 720; out.holes.push({y:yy, z:SINK_BACK + 6, d:3}); out.pins.push({y:yy, z:SINK_BACK + 6, clip:1}); });
       break; }
     case 'tallLarder': {
       // Denis: only 3 full-depth (525) shelves: bottom, top and one fixed high under the top (at the
@@ -605,7 +653,7 @@ function shelfInfo(u){
   const p = shelfPlan(u), a = p.sh.filter(s => s.k == 'adj'), c = p.sh.find(s => s.k == 'clip'), f = p.sh.filter(s => s.k == 'fix');
   const r = [];
   if (a.length) r.push(`${a.length} loose, ${Math.round(a[0].z1 - a[0].z0)} deep, on shelf pins`);
-  if (c) r.push('1 fixed, 300 deep, on clips');
+  if (c) r.push('1 removable, 300 deep, on clips');
   if (f.length) r.push(`${f.length} fixed`);
   return r.join(' · ');
 }

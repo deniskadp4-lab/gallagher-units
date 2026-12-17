@@ -261,7 +261,7 @@ function renderCat(){
     <div class="card"><h3>Carcass</h3><table class="info">
       <tr><td>Width</td><td>${sz.W}${d.w2 ? ' + ' + sz.W2 + (d.L ? '' : ' door') : ''} mm</td></tr>
       <tr><td>Height</td><td>${sz.H} mm</td></tr><tr><td>Depth</td><td>${sz.D} mm</td></tr>
-      ${d.layer == 'floor' ? '' : `<tr><td>Solid back</td><td>18 mm, same board as carcass</td></tr>`}
+      ${d.layer == 'floor' ? '' : GU.kindOf(sz) == 'sink' ? `<tr><td>Back</td><td>no solid back: removable panel ${sz.H - 315} high, on clips</td></tr>` : `<tr><td>Solid back</td><td>18 mm, same board as carcass</td></tr>`}
       <tr><td>Rear void</td><td>${d.rvoid} mm</td></tr><tr><td>Shelf depth</td><td>${shelf} mm</td></tr>
       ${GU.shelfInfo(u) ? `<tr><td>Shelves</td><td>${esc(GU.shelfInfo(u))}</td></tr>` : ''}
       ${d.layer == 'base' || d.layer == 'tall' ? `<tr><td>On legs / plinth</td><td>${S().plinth} mm</td></tr>` : ''}
@@ -556,7 +556,7 @@ function renderSel(){
         ${u.ey != null ? `<p class="hint">Moved by hand. <button class="btn ghost small" id="selLine" type="button">Back to the top line</button></p>` : `<p class="hint">Top on the wall-units line (${u.elev + u.H}).</p>`}` : ''}
       <p class="hint">Or drag the unit in the plan or in 3D. It snaps to the walls and the units next to it.</p>`;
   }
-  box.innerHTML = `<div class="um-head"><div><b>${esc(d.label)}</b><span>${u.W}${u.W2 ? '/' + u.W2 : ''} × ${u.H} × ${u.D}${d.layer == 'floor' ? '' : ' · 18 solid back'}</span></div>
+  box.innerHTML = `<div class="um-head"><div><b>${esc(d.label)}</b><span>${u.W}${u.W2 ? '/' + u.W2 : ''} × ${u.H} × ${u.D}${d.layer == 'floor' ? '' : GU.kindOf(u) == 'sink' ? ' · removable back' : ' · 18 solid back'}</span></div>
       <button type="button" class="um-x" id="umClose" aria-label="Close the menu">×</button></div>
     <div class="um-acts"><button type="button" id="selRot"><i>⟳</i>Rotate</button><button type="button" id="selDup"><i>⧉</i>Copy</button>
       <button type="button" id="selDel" class="del"><i>✕</i>Delete</button></div>
