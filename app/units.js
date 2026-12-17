@@ -415,8 +415,8 @@ function parts(u, S){
       if (!RAILS) B(T, W - T, H - T, H, 0, D, cc, 'carcass');
       B(T, W - T, u.t == 'tallDisplay' ? 0 : T, H - T, rv, rv + T, back, 'carcass');
     }
-    // hob, oven base and sink units (Denis, photos 2026-12-17): no top board, two ribbed aluminium bars
-    // instead (front and back), each held by a grey plastic bracket screwed to the inside of each gable
+    // hob, oven base and sink units (Denis, photos 2026-12-17): no top board, one ribbed aluminium bar
+    // at the front instead, held by a grey plastic bracket screwed to the inside of each gable
     if (RAILS){
       const bar = z0 => { const z1 = z0 + BAR_W;
         B(T, W - T, H - BAR_T, H, z0, z1, NICKEL, 'pin');
@@ -427,8 +427,7 @@ function parts(u, S){
           B(g[0], g[1], H - 62, H - BAR_T - 6, z0 + 2, z1 - 2, BRACKET, 'clip');                        // upright on the gable
           B(g[0], g[1], H - BAR_T - 22, H - BAR_T - 6, z0 - 14, z1 + 14, BRACKET, 'clip'); });          // the wide top of the triangle
       };
-      if (!def.gola) bar(D - BAR_W - 2);   // Gola: the channel profile is at the top front, so only the back bar
-      bar(K == 'sink' ? 2 : rv + T + 2);
+      if (!def.gola) bar(D - BAR_W - 2);   // one bar, at the front only (Denis); Gola: the channel profile is the front rail
     }
     // shelves (fixed / loose on pins / on clips), the shelf-pin holes in both gables
     const p = shelfPlan(u);
