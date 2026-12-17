@@ -394,10 +394,10 @@ function parts(u, S){
       // corner shelf on pins, the holes in both outer gables (standard gables)
       const p = shelfPlan(u);
       p.sh.forEach(s => lay(s.y, s.y + T, D - 2));
-      p.holes.forEach(h => dot(h.d/2).forEach(([a, b]) => {
+      if (!S.lite) p.holes.forEach(h => dot(h.d/2).forEach(([a, b]) => {
         B(W - T - 0.4, W - T, h.y - b, h.y + b, h.z - a, h.z + a, HOLE, 'hole');
         B(h.z - a, h.z + a, h.y - b, h.y + b, W2 - T - 0.4, W2 - T, HOLE, 'hole'); }));
-      p.pins.forEach(q => { B(W - T - 12, W - T, q.y - 2.5, q.y + 3.5, q.z - 2.5, q.z + 2.5, PIN, 'pin');
+      if (!S.lite) p.pins.forEach(q => { B(W - T - 12, W - T, q.y - 2.5, q.y + 3.5, q.z - 2.5, q.z + 2.5, PIN, 'pin');
         B(q.z - 2.5, q.z + 2.5, q.y - 2.5, q.y + 3.5, W2 - T - 12, W2 - T, PIN, 'pin'); });
     }
   } else {
@@ -431,10 +431,11 @@ function parts(u, S){
     // shelves (fixed / loose on pins / on clips), the shelf-pin holes in both gables
     const p = shelfPlan(u);
     p.sh.forEach(s => B(T, W - T, s.y, s.y + T, s.z0, s.z1, cc, 'carcass'));
-    p.holes.forEach(h => dot(h.d/2).forEach(([a, b]) => {
+    // room planner (S.lite): no shelf-pin holes / pins, too small to see there, keeps it quick
+    if (!S.lite) p.holes.forEach(h => dot(h.d/2).forEach(([a, b]) => {
       B(T, T + 0.4, h.y - b, h.y + b, h.z - a, h.z + a, HOLE, 'hole');
       B(W - T - 0.4, W - T, h.y - b, h.y + b, h.z - a, h.z + a, HOLE, 'hole'); }));
-    p.pins.forEach(q => { const c = q.clip ? CLIP : PIN, l = q.clip ? 16 : 12;
+    if (!S.lite) p.pins.forEach(q => { const c = q.clip ? CLIP : PIN, l = q.clip ? 16 : 12;
       B(T, T + l, q.y - 2.5, q.y + 3.5 + (q.clip ? 1.5 : 0), q.z - (q.clip ? 6 : 2.5), q.z + (q.clip ? 6 : 2.5), c, q.clip ? 'clip' : 'pin');
       B(W - T - l, W - T, q.y - 2.5, q.y + 3.5 + (q.clip ? 1.5 : 0), q.z - (q.clip ? 6 : 2.5), q.z + (q.clip ? 6 : 2.5), c, q.clip ? 'clip' : 'pin'); });
     // blind corner (Denis): the door hangs on a post between the bottom and the top, 60 deep,
@@ -648,6 +649,12 @@ function shelfPlan(u){
     case 'wall': case 'shallowWall': case 'cornerWall': {
       [H/3, H/2, 2*H/3].forEach(y => rows.forEach(z => out.holes.push({y, z, d:5})));
       (K == 'cornerWall' ? [H/2] : [H/3, 2*H/3]).forEach(p => loose(p, def.L ? SD : LS)); break; }
+    case 'drawer': case 'hob': {
+      // 1 drawer + door (Denis): one loose shelf behind the door, like a base unit but a little lower:
+      // the group of 3 holes in the middle of the space under the drawer (bottom → top of the door)
+      const o = drawerSet(u); if (!o || !/d/.test(o[0])) break;
+      const dh = setItems(o[0]).filter(f => f.k == 'door').reduce((a, f) => a + f.h, 0), mid = (T + dh) / 2;
+      group(mid, 3, 96); loose(mid, LS); break; }
     case 'sink': {
       const y = 295 * H / 720, z0 = D - 115 - 300;
       out.sh.push({y, z0, z1:z0 + 300, k:'clip'});
@@ -838,12 +845,29 @@ function toWorld(u, lx, lz){
   }
 }
 function worldBoxes(u, S){
+  const cache = new Map();
   return parts(u, S).map(p => {
     const a = toWorld(u, p.x0, p.z0), b = toWorld(u, p.x1, p.z1);
     const o = {x0:Math.min(a[0],b[0]), x1:Math.max(a[0],b[0]), z0:Math.min(a[1],b[1]), z1:Math.max(a[1],b[1]), y0:p.y0 + u.elev, y1:p.y1 + u.elev, c:p.c, tag:p.tag};
     if (p.rot){ const q = toWorld(u, p.rot.px, p.rot.pz); o.rot = {px:q[0], pz:q[1], a:p.rot.a}; }   // toWorld turns by 90° steps: the angle stays
+    if (p.mv) o.mv = mvW(p.mv);
     return o;
   });
+  // a door / drawer that opens (room planner): its steps in room coordinates, its name with the unit's id
+  function mvW(m){
+    if (cache.has(m)) return cache.get(m);
+    const o0 = toWorld(u, 0, 0), dir = (x, z) => { const q = toWorld(u, x, z); return [q[0] - o0[0], q[1] - o0[1]]; };
+    const s = m.s.map(q => {
+      if (q.ax == 't'){ const d = dir(q.d[0], q.d[2]); return {ax:'t', d:[d[0], q.d[1], d[1]]}; }
+      const pw = toWorld(u, q.p[0], q.p[2]), p = [pw[0], q.p[1] + u.elev, pw[1]];
+      if (q.ax == 'y') return {ax:'y', p, a:q.a};
+      // level axis (lift door): 'x' turns in the (y, z) plane, 'z' in the (y, x) plane; the turned
+      // direction tells which one it is in the room, and the sign
+      const h = q.ax == 'x' ? dir(0, 1) : dir(1, 0);
+      return Math.abs(h[1]) > 0.5 ? {ax:'x', p, a:q.a * Math.sign(h[1])} : {ax:'z', p, a:q.a * Math.sign(h[0])};
+    });
+    const r = {id:u.id + '|' + m.id, grp:u.id + '|' + (m.grp || m.id), s}; cache.set(m, r); return r;
+  }
 }
 /* world footprint rectangles of the carcass (2 for L units) */
 function footprint(u){

@@ -307,7 +307,7 @@ function cat3D(u){
   }
   if (!catView){ $('catDraw').innerHTML = '<p class="hint">3D is not available on this computer (WebGL is off).</p>'; return; }
   $('catDraw').appendChild(catCv);
-  const s = Object.assign({}, S(), {anim: !st.cat.bare, bare: !!st.cat.bare});
+  const s = Object.assign({}, S(), {open:false, anim: !st.cat.bare, bare: !!st.cat.bare});
   const d = UNITS[u.t], L = !!d.L, ex = u.W, ez = L ? u.W2 : u.D;
   // wall units hang on the wall (top on the wall-units line, as in the room planner), not on the floor
   const lift = d.layer == 'wall' ? Math.max(0, wallLine() - u.H) : 0;
@@ -566,9 +566,10 @@ let lastTap = null;
 function tapUnit(cx, cy){
   if ((st.multi || []).length > 1){ unpickAll(); redrawRoom(); }   // a plain click on a picked unit: only that one
   const now = performance.now(), d = lastTap;
-  if (d && d.id == st.sel && now - d.t < 450 && Math.hypot(cx - d.x, cy - d.y) < 30){ lastTap = null; openMenu(cx, cy); return; }
+  if (d && d.id == st.sel && now - d.t < 450 && Math.hypot(cx - d.x, cy - d.y) < 30){ lastTap = null; openMenu(cx, cy); return true; }
   lastTap = {t:now, x:cx, y:cy, id:st.sel};
   if (menu.open) renderSel();
+  return false;
 }
 function closeMenu(){ menu.open = false; $('umenu').hidden = true; }
 /* screen point of a unit: its middle in the plan, else the middle of the views */
@@ -717,15 +718,21 @@ function bindRoomInputs(){
   $('camPersp').onclick = () => { Object.assign(view.cam, {yaw:-0.55, pitch:0.42}); fitCam(true); };
   $('openBtn').onclick = toggleOpen;
   $('photoBtn').onclick = () => { ensureView(); takePhoto(view, 'kitchen'); };
-  $('openBtn').setAttribute('aria-pressed', !!S().open);
+  S().open = false;   // doors start shut (they open with an animation now)
+  $('openBtn').setAttribute('aria-pressed', false); $('openBtn').textContent = 'Open doors';
   $('camTop').onclick =() => { Object.assign(view.cam, {yaw:0, pitch:1.5}); fitCam(true); };
 }
+/* "Open doors" (key O): every door and drawer in the room opens (or shuts) with the animation */
+let roomOpen = {}, doorT = null;
 function toggleOpen(){
   S().open = !S().open; $('openBtn').setAttribute('aria-pressed', S().open);
   $('openBtn').textContent = S().open ? 'Close doors' : 'Open doors';
   if (S().open && st.vm == 'onlyplan'){ st.vm = 'both'; applyVM(); }
-  save(); redrawRoom(true);
+  save();
+  if (view){ roomOpen = {}; view.moverGroups().forEach(k => { roomOpen[k] = S().open; view.openGroup(k, S().open); }); }
 }
+/* one door / drawer in the room: open it, or shut it */
+function toggleDoor(g){ const open = !view.isOpen(g); view.openGroup(g, open); roomOpen[g] = open; }
 /* a top box over an American fridge: same width, its back on the same wall, top on the wall-units line */
 function topBoxOver(u){
   const d = UNITS.topBox, room = Math.min(wallLine(), st.room.H) - u.H - 50;        // 50 mm air above the fridge
@@ -889,8 +896,11 @@ function build3D(){
   view.setGroup('wF', [{x0:-t, x1:R.L + t, y0:0, y1:R.H, z0:R.W, z1:R.W + t, c:wc}], e => e[2] < R.W);
   view.setGroup('wL', [{x0:-t, x1:0, y0:0, y1:R.H, z0:-t, z1:R.W + t, c:wc}], e => e[0] > 0);
   view.setGroup('wR', [{x0:R.L, x1:R.L + t, y0:0, y1:R.H, z0:-t, z1:R.W + t, c:wc}], e => e[0] < R.L);
-  const boxes = []; units().forEach(u => boxes.push(...GU.worldBoxes(prep(u), s)));
+  // doors and drawers drawn shut, each one can open with an animation (click it, or "Open doors")
+  const s3 = Object.assign({}, s, {open:false, anim:true, lite:true});
+  const boxes = []; units().forEach(u => boxes.push(...GU.worldBoxes(prep(u), s3)));
   view.setGroup('units', boxes);
+  view.moverGroups().forEach(k => { if (roomOpen[k]) view.openGroup(k, true, true); });
   view.setLines('edges', boxes.filter(b => /front|top|carcass|plinth/.test(b.tag)), null, true);
   buildSel();
 }
@@ -906,7 +916,7 @@ function buildSel(){
 function pick3D(e){
   const ray = view.ray(e.clientX, e.clientY); let best = null;
   units().forEach(u => { const y = yRange(u);
-    const bs = GU.worldBoxes(u, S()), b = {x0:Math.min(...bs.map(q=>q.x0)), x1:Math.max(...bs.map(q=>q.x1)), z0:Math.min(...bs.map(q=>q.z0)), z1:Math.max(...bs.map(q=>q.z1)), y0:y[0], y1:y[1]};
+    const bs = GU.worldBoxes(u, Object.assign({}, S(), {open:false})), b = {x0:Math.min(...bs.map(q=>q.x0)), x1:Math.max(...bs.map(q=>q.x1)), z0:Math.min(...bs.map(q=>q.z0)), z1:Math.max(...bs.map(q=>q.z1)), y0:y[0], y1:y[1]};
     const t = GL3D.hitBox(ray, b); if (t != null && (!best || t < best.t)) best = {u, t, p:[ray.o[0]+t*ray.d[0], ray.o[1]+t*ray.d[1], ray.o[2]+t*ray.d[2]]};
   });
   return best;
@@ -963,7 +973,14 @@ function bind3D(){
     const d = drag; drag = null; cv.style.cursor = '';
     if (!d) return;
     const tap = !d.moved && e.type == 'pointerup';
-    if (d.k == 'unit'){ if (tap) tapUnit(e.clientX, e.clientY); else { save(); redrawRoom(true); } }
+    // a click on a door / drawer opens or shuts it; a double-click opens the unit's menu instead
+    // (the door waits a moment to see if a second click comes)
+    const g = tap && view.moverAt(e.clientX, e.clientY);
+    if (d.k == 'unit'){
+      if (tap){ clearTimeout(doorT); doorT = null;
+        if (!tapUnit(e.clientX, e.clientY) && g) doorT = setTimeout(() => { doorT = null; toggleDoor(g); }, 280); }
+      else { save(); redrawRoom(true); } }
+    else if (tap && g) toggleDoor(g);                                // an open door sticking out of the unit
     else if (tap && d.k == 'orbit' && st.sel != null){ st.sel = null; unpickAll(); closeMenu(); redrawRoom(); }   // a tap on empty space
   };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
