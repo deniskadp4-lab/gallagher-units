@@ -150,7 +150,7 @@ function golaFronts(u){
       if (it.length > 1 && c + G - lo.h > 10) ch(0, lo.h + G, W, c - lo.h, -2, 1);
     } else if (k == 'ovenBase'){
       out.push(...across(2, W-2, T - 585, 585, 'oven', 'none', 1).map(f => Object.assign(f, {face:'A'})));
-      out.push({x:2, y:0, w:W-4, h:110, k:'filler', hp:'none', face:'A'});
+      out.push({x:2, y:0, w:W-4, h:110, k:'filler', hp:'none', face:'A', blind:1});
     } else put(across(2, W-2, 0, T, 'door', 'none', nDoors(W)));
   } else if (g == 'w'){
     put(across(2, W-2, 0, H - G, 'door', 'none', nDoors(W)));
@@ -177,7 +177,7 @@ function fronts(u){
     case 'ovenBase': {
       const ov = Math.min(585, top - 100);
       add(across(2, W-2, top-ov, ov, 'oven', 'none', 1));
-      add(across(2, W-2, 0, top-ov-G, 'drw', 'rail', 1)); break; }
+      add([{x:2, y:0, w:W-4, h:110, k:'filler', hp:'none', blind:1}]); break; }   // 110 blind panel under the oven (Denis): no handle, not a drawer
     case 'wall': case 'shallowWall':
       add(across(2, W-2, 0, top, 'door', 'bottom', nDoors(W))); break;
     case 'topBox':
@@ -250,9 +250,18 @@ function fronts(u){
 }
 
 /* ---------- tall larder / fridge: door heights from the suppliers' standard sizes ---------- */
+/* fridge housing: the integrated fridge freezer is 70/30 or 50/50 (Denis); the bottom door must sit near the freezer line */
+const FF_SPLIT = {70: .32, 50: .5};
+const ffOf = u => FF_SPLIT[u.ff] ? String(u.ff) : '70';
+function ffLine(k){ return 18 + Math.round(1772 * FF_SPLIT[k]); }        // freezer line, y from the carcass bottom
+function ffType(o){   // which fridge a 2-door combination suits (null = neither)
+  if (o.d.length != 2) return null;
+  const b = o.d[1], best = ['70','50'].sort((p, q) => Math.abs(b - ffLine(p)) - Math.abs(b - ffLine(q)))[0];
+  return Math.abs(b - ffLine(best)) <= 150 ? best : null;
+}
 function doorOptions(u){
-  const max = UNITS[u.t].doorSel || 3;
-  return (window.TALL_DOORS || []).filter(o => o.H == u.H && o.d.length <= max && (u.t != 'tallFridge' || o.d.length > 1 || o.d[0] > 1900));
+  const max = UNITS[u.t].doorSel || 3, fr = UNITS[u.t].ff;
+  return (window.TALL_DOORS || []).filter(o => o.H == u.H && o.d.length <= max && (!fr || ffType(o) == ffOf(u)));
 }
 const doorKey = o => o.d.join('+');
 function doorsOf(u){
@@ -404,12 +413,12 @@ function shade(hex, k){ const c = GL3D_RGB(hex).map(v => Math.round(Math.min(255
 function GL3D_RGB(h){ h = h.replace('#',''); return [0,2,4].map(i => parseInt(h.slice(i, i+2), 16)/255); }
 const GLASS2 = '#cfdcdf', WHITE = '#f4f5f4';
 
-/* integrated fridge freezer (typical 70/30 model: 1772 × 540 × 545, niche 1780 × 560 × 550, 2026 specs) */
+/* integrated fridge freezer (70/30 or 50/50, typical model: 1772 × 540 × 545, niche 1780 × 560 × 550, 2026 specs) */
 const FRIDGE = {h:1772, w:540, d:545, niche:1780};
 function fridgeSplit(u){
   // the freezer door lines up with the lowest furniture door when that lands inside the appliance
   const o = doorsOf(u), lo = o && o.d.length > 1 ? o.d[o.d.length - 1] : 0;
-  return lo > 300 && lo < FRIDGE.h - 300 ? lo + G/2 : 18 + Math.round(FRIDGE.h * .32);   // y from the carcass bottom
+  return lo > 300 && lo < FRIDGE.h - 300 ? lo + G/2 : ffLine(ffOf(u));   // y from the carcass bottom
 }
 /* things inside a hollow carcass: the integrated fridge, oven bodies (look only) */
 function inner(u, S, B, zb){
@@ -608,19 +617,32 @@ function elevationSVG(u, S){
   const faceW = L ? (W2 + u.W - 2*u.D) : u.W;
   const plinth = (def.layer == 'base' || def.layer == 'tall') ? u.elev : 0, wt = def.layer == 'base' ? S.wt : 0;
   const H = u.H, totH = H + plinth + wt, pad = 70;
-  const vbW = faceW + 2*pad + 150, vbH = totH + 2*pad + 90;
+  const FS = fronts(u), lm = L ? 0 : 190;         // room on the left for the chain of front heights
+  const vbW = faceW + 2*pad + 150 + lm, vbH = totH + 2*pad + 90;
   const Y = y => pad + wt + H - y;           // y from carcass bottom -> svg
-  let s = `<svg viewBox="${-pad} 0 ${vbW} ${vbH}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${def.label} front elevation" font-family="Inter,sans-serif">`;
+  let s = `<svg viewBox="${-pad - lm} 0 ${vbW} ${vbH}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${def.label} front elevation" font-family="Inter,sans-serif">`;
   s += `<rect x="0" y="${Y(H)}" width="${faceW}" height="${H}" fill="${C.carc}" stroke="#0006" stroke-width="2"/>`;
   if (plinth) s += `<rect x="0" y="${Y(0)}" width="${faceW}" height="${plinth}" fill="${C.door}" opacity=".8" stroke="#0005" stroke-width="2"/>`;
   if (wt) s += `<rect x="-10" y="${Y(H) - wt}" width="${faceW + 20}" height="${wt}" fill="${C.top}" stroke="#0005" stroke-width="2"/>`;
   if (wt && (kindOf(u) == 'hob' || kindOf(u) == 'ovenBase')){ const hw = Math.min(590, u.W - 60); s += `<rect x="${(u.W - hw)/2}" y="${Y(H) - wt - 8}" width="${hw}" height="8" fill="${BLACK}"/>`; }
-  fronts(u).forEach(f => {
+  FS.forEach(f => {
     // unfold: leg B (seen from the front, its corner is on the right) on the left, leg A on the right
     const x = !L ? f.x : f.face == 'B' ? (W2 - f.x - f.w) : (W2 - u.D + f.x - u.D);
     const side = L && f.face == 'B' ? (f.side == 'L' ? 'R' : 'L') : f.side;   // leg B is drawn mirrored
     s += frontSVG(Object.assign({}, f, {x, side}), S, C, Y);
+    if (SIZED.has(f.k) && f.w > 60 && f.h > 40){   // every door / drawer / panel: its size, small, in the middle
+      const t = `${mm(f.w)} × ${mm(f.h)}`, fs = Math.max(16, Math.min(32, f.w / (t.length * .62), f.h * .55));
+      let cy = f.y + f.h/2;   // keep clear of a handle across the middle (small drawers)
+      const hp = S.handleType != 'none' && f.hp != 'none' && handleSpot(f, rw(S, f.h, f.w, f.k));
+      if (hp && !hp.vert && Math.abs(hp.cy - cy) < fs * 1.1) cy = f.y + Math.max(fs * .7 + 4, (hp.cy - 10 - f.y) / 2);
+      s += `<text x="${x + f.w/2}" y="${Y(cy) + fs*.35}" text-anchor="middle" font-size="${fs.toFixed(1)}" font-weight="600" fill="#022423" fill-opacity=".8" stroke="#fff" stroke-opacity=".75" stroke-width="${(fs/5).toFixed(1)}" paint-order="stroke">${t}</text>`;
+    }
   });
+  if (!L){   // left side: chain of the front heights, lighter than the unit height on the right
+    const seen = new Set();
+    FS.filter(f => SIZED.has(f.k) || f.k == 'oven').forEach(f => { const k = f.y + '/' + f.h; if (seen.has(k)) return; seen.add(k);
+      s += dimVL(-40, Y(f.y + f.h), Y(f.y), mm(f.h) + (f.blind ? ' blind' : f.k == 'oven' ? ' oven' : '')); });
+  }
   if (L){ const cx = W2 - u.D; s += `<path d="M${cx} ${Y(H)}V${Y(0)}" stroke="#c0392b" stroke-width="3" stroke-dasharray="14 10"/><text x="${cx}" y="${Y(H) - wt - 16}" text-anchor="middle" font-size="34" fill="#c0392b">corner</text>`; }
   // dimensions
   const dy = Y(0) + plinth + 50;
@@ -637,6 +659,7 @@ function frontSVG(f, S, C, Y){
     return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#b9bdc0" stroke="#0007" stroke-width="2"/><rect x="${hx}" y="${y + h*.15}" width="16" height="${h*.6}" rx="8" fill="#8e9396"/>` +
       (f.side == 'R' ? `<rect x="${x + w*.25}" y="${y + h*.28}" width="${w*.45}" height="${h*.17}" fill="#3a3d40"/>` : ''); }
   if (f.k == 'ret') return `<rect x="${x}" y="${y}" width="${DT}" height="${h}" fill="${shade(C.door, .75)}" stroke="#0007" stroke-width="2"/><text x="${x + 9}" y="${y - 8}" text-anchor="middle" font-size="26" fill="#9c6446">↑${f.depth}</text>`;
+  if (f.k == 'filler' && f.blind) return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${C.door}" stroke="#0006" stroke-width="2"/>`;
   if (f.k == 'filler') return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${C.door}" stroke="#0006" stroke-width="2"/><path d="M${x} ${y}l${w} ${h}M${x} ${y+h}l${w} ${-h}" stroke="#0003" stroke-width="2"/>`;
   if (f.k == 'app') return appRects(f.sub, x, f.y, w, h).map(q => `<rect x="${q.a0}" y="${Y(q.b1)}" width="${q.a1 - q.a0}" height="${q.b1 - q.b0}" ${q.tag == 'handle' ? 'rx="7"' : ''} fill="${q.c}" ${q.z0 == 0 ? 'stroke="#000" stroke-width="2"' : ''}/>`).join('');
   if (f.k == 'oven') return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#202224" stroke="#000" stroke-width="2"/><rect x="${x+14}" y="${y+8}" width="${w-28}" height="72" fill="${STEEL}"/><rect x="${x+40}" y="${y+110}" width="${w-80}" height="${h-140}" rx="8" fill="${GLASS}"/><rect x="${x+60}" y="${y+112}" width="${w-120}" height="14" rx="7" fill="${STEEL}"/>`;
@@ -664,7 +687,10 @@ function frontSVG(f, S, C, Y){
   return s;
 }
 function dimH(x0, x1, y, t){ return `<path d="M${x0} ${y}H${x1}M${x0} ${y-14}V${y+14}M${x1} ${y-14}V${y+14}" stroke="var(--mute)" stroke-width="2"/><text x="${(x0+x1)/2}" y="${y-12}" text-anchor="middle" font-size="40" font-weight="600" fill="var(--ink)">${t}</text>`; }
+const SIZED = new Set(['door', 'drw', 'glass', 'lift', 'filler']);
+const mm = v => String(Math.round(v * 10) / 10);
+function dimVL(x, y0, y1, t){ return `<path d="M${x} ${y0}V${y1}M${x-10} ${y0}H${x+10}M${x-10} ${y1}H${x+10}" stroke="var(--mute)" stroke-width="1.5" opacity=".8"/><text x="${x-12}" y="${(y0+y1)/2+10}" text-anchor="end" font-size="28" fill="var(--mute)">${t}</text>`; }
 function dimV(x, y0, y1, t, small){ return `<path d="M${x} ${y0}V${y1}M${x-14} ${y0}H${x+14}M${x-14} ${y1}H${x+14}" stroke="var(--mute)" stroke-width="2"/><text x="${x+16}" y="${(y0+y1)/2+14}" font-size="${small?30:40}" font-weight="${small?400:600}" fill="${small?'var(--mute)':'var(--ink)'}">${t}</text>`; }
 
-window.GU = {G, DT, COLORS, RANGES, GOLA_C, kindOf, drawerSets, drawerSet, drawerSetLabel, zoneOf, finishOf, fronts, parts, worldBoxes, footprint, bbox, extents, toWorld, elevationSVG, ovenOf, ovenKind, ovenLabel, doorOptions, doorsOf, doorKey, doorLabel, cornerCalc, cornerLeg, CV, displayDoors};
+window.GU = {G, DT, COLORS, RANGES, GOLA_C, kindOf, drawerSets, drawerSet, drawerSetLabel, zoneOf, finishOf, fronts, parts, worldBoxes, footprint, bbox, extents, toWorld, elevationSVG, ovenOf, ovenKind, ovenLabel, doorOptions, doorsOf, ffOf, doorKey, doorLabel, cornerCalc, cornerLeg, CV, displayDoors};
 })();

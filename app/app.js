@@ -46,6 +46,7 @@ function catSize(t){
   if (d.pnl) o.pnl = s.pnl ?? d.pnl[2];
   if (d.oven){ o.oven = s.oven; o.ovenKind = s.ovenKind; }
   if (d.doorSel) o.doors = s.doors;
+  if (d.ff) o.ff = s.ff ?? '70';
   if (d.dl) o.dl = s.dl;
   if (d.L){ o.gut = s.gut ?? 'wood'; o.over = s.over ?? 'A'; o.hinge = s.hinge ?? 180; o.dir = s.dir ?? 'unit'; o.DA = s.DA; o.DB = s.DB; }
   if (d.nd){ o.nd = s.nd; o.gl = s.gl ?? d.gl[2]; }
@@ -221,6 +222,7 @@ function sizeControls(t, sz, scope){
     if (cur) h += `<label class="f">Fronts, top → bottom (Springhill standard sizes)</label><div class="chips">` +
       L.map(o => `<button class="chip" data-${scope}="dl" data-v="${o[0]}" aria-pressed="${o == cur}">${esc(GU.drawerSetLabel(o))}</button>`).join('') + '</div>';
   }
+  if (d.ff) h += `<label class="f">Fridge freezer</label><div class="chips">${[['70','70/30'],['50','50/50']].map(([v, n]) => `<button class="chip" data-${scope}="ff" data-v="${v}" aria-pressed="${GU.ffOf(sz) == v}">${n}</button>`).join('')}</div>`;
   if (d.doorSel){
     const L = GU.doorOptions(sz), cur = GU.doorsOf(sz);
     if (cur) h += `<label class="f" for="${scope}drs">Door heights, top → bottom (standard door sizes)</label><select id="${scope}drs" data-${scope}="doors">${L.map(o => `<option value="${GU.doorKey(o)}" ${o == cur ? 'selected' : ''}>${esc(GU.doorLabel(o))}</option>`).join('')}</select>`;
@@ -238,6 +240,7 @@ function bindSize(root, scope, get, set){
     if (f == 'dA' || f == 'dB'){ el.onchange = () => { const v = Math.round((+el.value || 0) * 2) / 2; if (v > 50) set(f == 'dA' ? 'DA' : 'DB', v); }; return; }
     if (f == 'dir'){ el.onclick = () => { const g = get(), v = el.dataset.v; if (v == g.dir) return;
       if (v == 'door'){ const c = GU.cornerCalc(g); set('DA', c.DA); set('DB', c.DB); } set('dir', v); }; return; }
+    if (f == 'ff'){ el.onclick = () => set('ff', el.dataset.v); return; }
     if (f == 'gut' || f == 'over'){ el.onclick = () => set(f, el.dataset.v); return; }
     if (f == 'hinge'){ el.onclick = () => set(f, +el.dataset.v); return; }
     const apply = v => { const d = UNITS[get().t], r = f == 'W2' ? d.w2 : d[f] || d[f.toLowerCase()]; v = Math.round(clamp(v === '' || isNaN(+v) ? r[2] : +v, r[0], r[1])); set(f, v); };

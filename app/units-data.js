@@ -40,7 +40,7 @@ window.UNITS = {
   shallowWall: {label:'Shallow wall unit',      group:'Wall units', layer:'wall', w:[300,1000,450], d:[120,250,180], h:WALL_H, hStd:WALL_HS, hFixed:true, rvoid:5},
   topBox:      {label:'Top box',                group:'Wall units', layer:'wall', w:[300,1000,600], d:[250,600,300], h:[200,700,360],   hStd:[290,300,355,360,460,480,500,502], rvoid:5},
   tallLarder:  {label:'Tall larder',            group:'Tall units', layer:'tall', w:[300,1000,600], d:[300,700,570], h:[1965,2155,2145], hStd:TALL_H, hFixed:true, rvoid:27, ovenH:true, doorSel:3},
-  tallFridge:  {label:'Tall fridge housing',    group:'Tall units', layer:'tall', w:[600,600,600], d:[300,700,570], h:[1965,2155,2145], hStd:TALL_H, hFixed:true, rvoid:27, ovenH:true, doorSel:2},
+  tallFridge:  {label:'Tall fridge housing',    group:'Tall units', layer:'tall', w:[600,600,600], d:[300,700,570], h:[1965,2155,2145], hStd:TALL_H, hFixed:true, rvoid:27, ovenH:true, doorSel:2, ff:true},
   tallOven:    {label:'Tall oven housing',      group:'Tall units', layer:'tall', w:[300,1000,600], d:[300,700,570], h:[1965,2155,2145], hStd:TALL_H, hFixed:true, rvoid:27, ovenH:true, oven:true,
                 note:'Exact oven / micro / drawer layouts for the workshop are in the Oven tall units section.'},
   cornerLarder:{label:'Larder corner unit (L)', group:'Tall units', layer:'tall', w:[850,1300,900], w2:[850,1300,900], w2Label:'Second width', d:[570,570,570], dFixed:true, h:[1965,2155,2150], hStd:TALL_H, hFixed:true, rvoid:27, ovenH:true, L:true,
