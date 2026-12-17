@@ -432,8 +432,8 @@ function parts(u, S){
     const p = shelfPlan(u);
     // standard base / wall unit from 800 wide (two doors): a centre post 18 wide × 60 deep between bottom
     // and top, flush with the front, closes the gap between the doors (Denis); shelves are notched round it
-    const post = (K == 'base' || K == 'wall') && W >= 800 ? [W/2 - 9, W/2 + 9, D - 60] : null;
-    if (post) B(post[0], post[1], T, H - T, post[2], D, cc, 'carcass');
+    const post = (K == 'base' || K == 'wall' || K == 'sink') && W >= 800 ? [W/2 - 9, W/2 + 9, D - 60] : null;
+    if (post) B(post[0], post[1], T, H - (RAILS ? BAR_T : T), post[2], D, cc, 'carcass');   // sink: up to the front bar
     p.sh.forEach(s => {
       if (!post || s.z1 <= post[2]) return B(T, W - T, s.y, s.y + T, s.z0, s.z1, cc, 'carcass');
       B(T, W - T, s.y, s.y + T, s.z0, post[2], cc, 'carcass');
