@@ -387,14 +387,15 @@ function parts(u, S){
        a back along each wall set forward by the void, and the bottom, top and shelves each ONE L panel cut
        on the CNC (16 bit: R8 left in the inside corner), from the backs to the front, inside the gables. */
     B(W - T, W, 0, H, 0, D, cc, 'carcass'); B(0, D, 0, H, W2 - T, W2, cc, 'carcass');
-    B(rv, W - T, 0, H, rv, rv + T, back, 'carcass'); B(rv, rv + T, 0, H, rv + T, W2 - T, back, 'carcass');
+    Object.assign(B(rv, W - T, 0, H, rv, rv + T, back, 'carcass'), {ga:1}); Object.assign(B(rv, rv + T, 0, H, rv + T, W2 - T, back, 'carcass'), {ga:1});   // grain top to bottom
     const z0 = rv + T, R = 8;
     const lay = (y0, y1, z1) => {
       // drawn as joined pieces with square, seamless joints and one grain (gl3d: sq, tk, ga): reads as one board
       const k = 'L' + y0, P = (x0, x1, a0, a1, sq) => Object.assign(B(x0, x1, y0, y1, a0, a1, cc, 'carcass'), {sq, tk:k, ga:0});
       P(z0, z1, z0, z1, 'x1z1'); P(z1, W - T, z0, z1, 'x0'); P(z0, z1, z1, W2 - T, 'z0');
-      for (let i = 0; i < 4; i++){ const a = (i + .5) * R/4, d = R - Math.sqrt(R*R - (R - a)*(R - a));   // the R8 in the inside corner
-        if (d > .2) P(z1 + i*R/4, z1 + (i + 1)*R/4, z1, z1 + d, 'x0x1z0z1'); } };
+      const n = 8;   // the R8 in the inside corner, in fine steps
+      for (let i = 0; i < n; i++){ const a = (i + .5) * R/n, d = R - Math.sqrt(R*R - (R - a)*(R - a));
+        if (d > .1) P(z1 + i*R/n, z1 + (i + 1)*R/n, z1, z1 + d, 'x0x1z0z1'); } };
     lay(0, T, D); lay(H - T, H, D);
     if (K == 'cornerLarder'){
       const ns = Math.max(1, Math.round(H/380) - 1);
@@ -419,10 +420,11 @@ function parts(u, S){
       // sink (Denis's workshop data): no top and no solid back. A removable back panel 405 high
       // (height − 315) on clips stands on the bottom; above it the open niche for the bowl.
       // Top: a 100 rail flat at the front, a 100 rail upright at the back of the gables.
-      B(T, W - T, T, T + H - 315, SINK_BACK - T, SINK_BACK, back, 'carcass');
+      Object.assign(B(T, W - T, T, T + H - 315, SINK_BACK - T, SINK_BACK, back, 'carcass'), {ga:1});
     } else {
       if (!RAILS) B(T, W - T, H - T, H, rv + T, D, cc, 'carcass');
-      if (K != 'ovenBase') B(T, W - T, 0, H, rv, rv + T, back, 'carcass');   // oven base: no solid back (Denis)
+      // oven base: no solid back (Denis); every solid back has the grain top to bottom (Denis, ga:1)
+      if (K != 'ovenBase') Object.assign(B(T, W - T, 0, H, rv, rv + T, back, 'carcass'), {ga:1});
     }
     // hob, oven base and sink units (Denis, photos 2026-12-17): no top board, one ribbed aluminium bar
     // at the front instead, held by a grey plastic bracket screwed to the inside of each gable
@@ -528,8 +530,10 @@ function parts(u, S){
       B(wx - 10, wx + 10, y + 245, y + 290, wz - 22, wz, STEEL, 'tap');
       B(wx + 13, wx + 70, y + 180, y + 190, tz - 5, tz + 5, STEEL, 'tap');
     } else {
-      B(0, W, H, y, 0, wd, C.top, 'top');
-      if (L) B(0, wd, H, y, wd, W2, C.top, 'top');
+      if (!L) B(0, W, H, y, 0, wd, C.top, 'top');
+      else {   // L worktop in one piece, no joint (Denis): pieces with square seamless joints, one texture place
+        const P = (x0, x1, z0, z1, sq) => Object.assign(B(x0, x1, H, y, z0, z1, C.top, 'top'), {sq, tk:'wt', ga:0});
+        P(0, wd, 0, wd, 'x1z1'); P(wd, W, 0, wd, 'x0'); P(0, wd, wd, W2, 'z0'); }
     }
     if (K == 'hob' || K == 'ovenBase'){          // an oven base always has a hob on top
       /* induction hob: black glass 590 x 520 with a ground edge, four zones as light rings, touch controls */
