@@ -204,6 +204,7 @@ function fronts(u){
       add([{x:2 + lw + G, y:0, w:W - 4 - lw - G, h:H - 2, k:'amdoor', hp:'none', side:'L'}]); break; }
     case 'tallLarder': case 'tallFridge': if (doorsOf(u)){ add(tallDoorFronts(u)); break; }
     // falls through to the indicative split when no door layout fits
+    if (t == 'tallFridge' && ffOf(u) == '1'){ add(across(2, W-2, 0, top, 'door', 'mid', 1)); break; }
     if (t == 'tallFridge'){
       const lo = (top - G)/2;
       add(across(2, W-2, 0, lo, 'door', 'top', 1));
@@ -267,18 +268,18 @@ function fronts(u){
 }
 
 /* ---------- tall larder / fridge: door heights from the suppliers' standard sizes ---------- */
-/* fridge housing: the integrated fridge freezer is 70/30 or 50/50 (Denis); the bottom door must sit near the freezer line */
+/* fridge housing (Denis): standard integrated appliances only: fridge freezer 70/30, 50/50, or a single
+   fridge / freezer (one appliance door). Door sets from one supplier's standard sizes (FRIDGE_DOORS,
+   tools/export_oven_data.py): freezer door 715 (70/30) or 895 / 900 (50/50), fridge door above it
+   past the appliance top, an optional small door on top. */
 const FF_SPLIT = {70: .32, 50: .5};
-const ffOf = u => FF_SPLIT[u.ff] ? String(u.ff) : '70';
-function ffLine(k){ return 18 + Math.round(1772 * FF_SPLIT[k]); }        // freezer line, y from the carcass bottom
-function ffType(o){   // which fridge a 2-door combination suits (null = neither)
-  if (o.d.length != 2) return null;
-  const b = o.d[1], best = ['70','50'].sort((p, q) => Math.abs(b - ffLine(p)) - Math.abs(b - ffLine(q)))[0];
-  return Math.abs(b - ffLine(best)) <= 150 ? best : null;
-}
+const FF_TYPES = [['70', '70/30'], ['50', '50/50'], ['1', 'Single fridge or freezer']];
+const ffOf = u => FF_TYPES.some(([k]) => k == String(u.ff)) ? String(u.ff) : '70';
+function ffLine(k){ return FF_SPLIT[k] ? 18 + Math.round(1772 * FF_SPLIT[k]) : null; }   // freezer line, y from the carcass bottom
 function doorOptions(u){
-  const max = UNITS[u.t].doorSel || 3, fr = UNITS[u.t].ff;
-  return (window.TALL_DOORS || []).filter(o => o.H == u.H && o.d.length <= max && (!fr || ffType(o) == ffOf(u)));
+  const max = UNITS[u.t].doorSel || 3;
+  if (UNITS[u.t].ff) return (window.FRIDGE_DOORS || []).filter(o => o.H == u.H && o.ff == ffOf(u));
+  return (window.TALL_DOORS || []).filter(o => o.H == u.H && o.d.length <= max);
 }
 const doorKey = o => o.d.join('+');
 function doorsOf(u){
@@ -591,6 +592,7 @@ function hingeBoxes(f, u, put, box){
 const FRIDGE = {h:1772, w:540, d:545, niche:1780};
 function fridgeSplit(u){
   // the freezer door lines up with the lowest furniture door when that lands inside the appliance
+  if (ffOf(u) == '1') return null;                                          // single fridge / freezer: one door
   const o = doorsOf(u), lo = o && o.d.length > 1 ? o.d[o.d.length - 1] : 0;
   return lo > 300 && lo < FRIDGE.h - 300 ? lo + G/2 : ffLine(ffOf(u));   // y from the carcass bottom
 }
@@ -601,17 +603,19 @@ function inner(u, S, B, zb){
     const x0 = (W - FRIDGE.w)/2, x1 = x0 + FRIDGE.w, y0 = T, y1 = T + FRIDGE.h, z1 = D - 4, z0 = z1 - FRIDGE.d, sp = fridgeSplit(u);
     if (!S.open && !S.anim){
       B(x0, x1, y0, y1, z0, z1, WHITE, 'app');
-      B(x0, x1, sp - 1, sp + 1, z1, z1 + 1, '#b9bcbf', 'app');
+      if (sp) B(x0, x1, sp - 1, sp + 1, z1, z1 + 1, '#b9bcbf', 'app');
     } else {
       // open appliance: white liner, glass shelves, freezer drawers
       const t = 35;
       B(x0, x0 + t, y0, y1, z0, z1, WHITE, 'app'); B(x1 - t, x1, y0, y1, z0, z1, WHITE, 'app');
       B(x0 + t, x1 - t, y0, y0 + t, z0, z1, WHITE, 'app'); B(x0 + t, x1 - t, y1 - t, y1, z0, z1, WHITE, 'app');
       B(x0 + t, x1 - t, y0 + t, y1 - t, z0, z0 + t, '#e9eeef', 'app');
-      B(x0 + t, x1 - t, sp - 25, sp + 25, z0 + t, z1, WHITE, 'app');
-      [.3, .52, .74].forEach(k => { const y = sp + 25 + (y1 - sp - 25)*k; B(x0 + t, x1 - t, y, y + 5, z0 + t, z1 - 40, GLASS2, 'app'); });
-      const fh = (sp - 25 - y0 - t) / 3;
-      for (let i = 0; i < 3; i++){ const y = y0 + t + i*fh; B(x0 + t + 8, x1 - t - 8, y + 6, y + fh - 6, z0 + t + 20, z1 - 10, '#dfe7ea', 'app'); }
+      if (sp){
+        B(x0 + t, x1 - t, sp - 25, sp + 25, z0 + t, z1, WHITE, 'app');
+        [.3, .52, .74].forEach(k => { const y = sp + 25 + (y1 - sp - 25)*k; B(x0 + t, x1 - t, y, y + 5, z0 + t, z1 - 40, GLASS2, 'app'); });
+        const fh = (sp - 25 - y0 - t) / 3;
+        for (let i = 0; i < 3; i++){ const y = y0 + t + i*fh; B(x0 + t + 8, x1 - t - 8, y + 6, y + fh - 6, z0 + t + 20, z1 - 10, '#dfe7ea', 'app'); }
+      } else [.14, .3, .46, .62, .78].forEach(k => { const y = y0 + t + (y1 - y0 - 2*t)*k; B(x0 + t, x1 - t, y, y + 5, z0 + t, z1 - 40, GLASS2, 'app'); });   // single: shelves all the way up
     }
   }
   if (u.t == 'tallOven'){
@@ -800,7 +804,7 @@ function frontBoxes(f, u, S, C, B){
     const a0 = (u.W - FRIDGE.w)/2, sp = fridgeSplit(u), top = 18 + FRIDGE.h;
     const b0 = Math.max(y, 18), b1 = Math.min(y + h, top);
     if (b1 - b0 > 100){
-      const lo = b0 < sp - 5 && b1 > sp + 5 ? [[b0, sp - 2], [sp + 2, b1]] : [[b0, b1]];
+      const lo = sp && b0 < sp - 5 && b1 > sp + 5 ? [[b0, sp - 2], [sp + 2, b1]] : [[b0, b1]];
       lo.forEach(([p, q]) => { box(Math.max(x, a0) + 5, Math.min(x + w, a0 + FRIDGE.w) - 5, p + 4, q - 4, -60, -4, WHITE, 'app');
         box(Math.max(x, a0) + 40, Math.min(x + w, a0 + FRIDGE.w) - 40, p + 60, q - 60, -95, -60, '#e9eeef', 'app'); });
     }
@@ -993,5 +997,5 @@ const mm = v => String(Math.round(v * 10) / 10);
 function dimVL(x, y0, y1, t){ return `<path d="M${x} ${y0}V${y1}M${x-10} ${y0}H${x+10}M${x-10} ${y1}H${x+10}" stroke="var(--mute)" stroke-width="1.5" opacity=".8"/><text x="${x-12}" y="${(y0+y1)/2+10}" text-anchor="end" font-size="28" fill="var(--mute)">${t}</text>`; }
 function dimV(x, y0, y1, t, small){ return `<path d="M${x} ${y0}V${y1}M${x-14} ${y0}H${x+14}M${x-14} ${y1}H${x+14}" stroke="var(--mute)" stroke-width="2"/><text x="${x+16}" y="${(y0+y1)/2+14}" font-size="${small?30:40}" font-weight="${small?400:600}" fill="${small?'var(--mute)':'var(--ink)'}">${t}</text>`; }
 
-window.GU = {G, DT, COLORS, RANGES, GOLA_C, kindOf, drawerSets, drawerSet, drawerSetLabel, zoneOf, finishOf, fronts, parts, worldBoxes, footprint, bbox, extents, toWorld, elevationSVG, ovenOf, ovenKind, ovenLabel, doorOptions, doorsOf, ffOf, cornerHandle, shelfPlan, shelfInfo, hingeYs, doorKey, doorLabel, cornerCalc, cornerLeg, CV, displayDoors};
+window.GU = {FF_TYPES, G, DT, COLORS, RANGES, GOLA_C, kindOf, drawerSets, drawerSet, drawerSetLabel, zoneOf, finishOf, fronts, parts, worldBoxes, footprint, bbox, extents, toWorld, elevationSVG, ovenOf, ovenKind, ovenLabel, doorOptions, doorsOf, ffOf, cornerHandle, shelfPlan, shelfInfo, hingeYs, doorKey, doorLabel, cornerCalc, cornerLeg, CV, displayDoors};
 })();

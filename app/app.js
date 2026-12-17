@@ -225,9 +225,10 @@ function sizeControls(t, sz, scope){
     if (cur) h += `<label class="f">Fronts, top → bottom (Springhill standard sizes)</label><div class="chips">` +
       L.map(o => `<button class="chip" data-${scope}="dl" data-v="${o[0]}" aria-pressed="${o == cur}">${esc(GU.drawerSetLabel(o))}</button>`).join('') + '</div>';
   }
-  if (d.ff) h += `<label class="f">Fridge freezer</label><div class="chips">${[['70','70/30'],['50','50/50']].map(([v, n]) => `<button class="chip" data-${scope}="ff" data-v="${v}" aria-pressed="${GU.ffOf(sz) == v}">${n}</button>`).join('')}</div>`;
+  if (d.ff) h += `<label class="f">Integrated fridge (standard)</label><div class="chips">${GU.FF_TYPES.map(([v, n]) => `<button class="chip" data-${scope}="ff" data-v="${v}" aria-pressed="${GU.ffOf(sz) == v}">${n}</button>`).join('')}</div>`;
   if (d.doorSel){
     const L = GU.doorOptions(sz), cur = GU.doorsOf(sz);
+    if (!cur && d.ff) h += `<p class="warn">No standard door set (OS Doors, Uform, Springhill) for this fridge at ${sz.H}. Choose another height.</p>`;
     if (cur) h += `<label class="f" for="${scope}drs">Door heights, top → bottom (standard door sizes)</label><select id="${scope}drs" data-${scope}="doors">${L.map(o => `<option value="${GU.doorKey(o)}" ${o == cur ? 'selected' : ''}>${esc(GU.doorLabel(o))}</option>`).join('')}</select>`;
   }
   if (!d.hStd.includes(sz.H)) h += `<p class="warn">${sz.H} is not one of the standard heights.</p>`;

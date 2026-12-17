@@ -7,5 +7,6 @@
   "Springhill_filler": "110 x 596 (fixed drawer front / oven base blind)",
   "Springhill_rail_widths_mm": "varies by range: 35, 60, 80, 90, 92, 102 (see catalogue per range)",
   "near_matches": {"Springhill 571": "OS/Uform 570", "Springhill 900": "OS/Uform 895", "Springhill 490": "Uform 495 / OS 500", "Springhill 495 / 500": "Uform 495 / OS 500 (Springhill 2027 has them too)", "Springhill only": [310, 315, 345, 448, 640, 775, 845, 1215, 1400, 1430], "dropped in 2027": "632, 830 (now oven-housing top doors 'adjusted to suit', not standard)"},
-  "Springhill_gola": [168, 340, 570]
+  "Springhill_gola": [168, 340, 570],
+  "Springhill_drawer_only": [315, 345]
 }
