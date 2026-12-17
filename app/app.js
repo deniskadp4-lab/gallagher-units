@@ -294,7 +294,10 @@ function cat3D(u){
   if (!catView){ $('catDraw').innerHTML = '<p class="hint">3D is not available on this computer (WebGL is off).</p>'; return; }
   $('catDraw').appendChild(catCv);
   const mode = st.cat.view, s = Object.assign({}, S(), {open: mode == 'open', bare: mode == 'bare'});
-  const b = GU.parts(u, s), d = UNITS[u.t], L = !!d.L, ex = u.W, ez = L ? u.W2 : u.D, y0 = Math.min(0, ...b.map(q => q.y0));
+  const d = UNITS[u.t], L = !!d.L, ex = u.W, ez = L ? u.W2 : u.D;
+  // wall units hang on the wall (top on the wall-units line, as in the room planner), not on the floor
+  const lift = d.layer == 'wall' ? Math.max(0, wallLine() - u.H) : 0;
+  const b = GU.parts(u, s).map(q => lift ? Object.assign(q, {y0:q.y0 + lift, y1:q.y1 + lift}) : q), y0 = Math.min(0, ...b.map(q => q.y0));
   const pad = 400;
   catView.setGroup('floor', [{x0:-pad, x1:ex + pad, y0:y0 - 20, y1:y0, z0:-pad, z1:ez + pad + 600, c:'#e4ddd0'}], e => e[1] > y0);
   catView.setGroup('wall', [{x0:-pad, x1:ex + pad, y0:y0, y1:Math.max(...b.map(q => q.y1)) + 200, z0:-20, z1:0, c:'#efe9df'}], e => e[2] > 0);
@@ -303,11 +306,11 @@ function cat3D(u){
   catView.setGroup('unit', b);
   catView.setLines('edges', b.filter(q => /front|top|carcass|plinth|app/.test(q.tag)), null, true);
   // keep the camera when only the mode changes; frame the unit when it is another unit or size
-  const key = [u.t, u.W, u.W2, u.H, u.D].join();
+  const key = [u.t, u.W, u.W2, u.H, u.D, lift].join();
   if (key != catKey){
-    catKey = key; const big = Math.max(ex, ez, u.H - y0), asp = catCv.clientWidth && catCv.clientHeight ? catCv.clientWidth / catCv.clientHeight : 1.4, far = clamp(1.25 / asp, 1, 2.2);
+    catKey = key; const big = Math.max(ex, ez, lift ? u.H + 600 : u.H - y0), asp = catCv.clientWidth && catCv.clientHeight ? catCv.clientWidth / catCv.clientHeight : 1.4, far = clamp(1.25 / asp, 1, 2.2);
     // from the front right: most single doors hang on the left, so they open out of the way
-    Object.assign(catView.cam, {yaw:L ? 0.78 : 0.45, pitch:0.28, dist:(big * 1.55 + 500) * far, target:[ex/2, (u.H + y0)/2, ez/2 + (L ? 0 : 150)]});
+    Object.assign(catView.cam, {yaw:L ? 0.78 : 0.45, pitch:0.28, dist:(big * 1.55 + 500) * far, target:[ex/2, lift ? lift + u.H/2 - 300 : (u.H + y0)/2, ez/2 + (L ? 0 : 150)]});
   }
   requestAnimationFrame(() => catView.render());
 }
