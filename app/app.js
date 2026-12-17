@@ -57,6 +57,7 @@ function fixSize(u){
   const d = UNITS[u.t];
   if (!(d.L && u.dir == 'door')){ u.W = clamp(u.W, d.w[0], d.w[1]); if (d.w2 && u.W2 != null) u.W2 = clamp(u.W2, d.w2[0], d.w2[1]); }
   if (d.hFixed && !d.hStd.includes(u.H)) u.H = d.h[2];
+  if (d.nd && d.nd[0] == d.nd[1]) u.nd = d.nd[0];
   if (d.dFixed) u.D = d.d[2];
   if (d.L){ u.gut ??= 'wood'; u.over ??= 'A'; u.hinge ??= 180; u.dir ??= 'unit';
     // Corner Unit Calculator, "Start from door size": the doors stay, the unit follows (not clamped: a warning shows instead)
@@ -204,7 +205,7 @@ function sizeControls(t, sz, scope){
   }
   if (d.nd){
     const n = GU.displayDoors(sz);
-    h += `<label class="f">Doors</label><div class="chips">${chips('nd', [1,2,3,4], n)}</div>
+    h += `<label class="f">Doors</label><div class="chips">${chips('nd', [1,2,3,4].filter(x => x >= d.nd[0] && x <= d.nd[1]), n)}</div>
       <label class="f">Glass</label><div class="chips"><button class="chip" data-${scope}="gl" data-v="1" aria-pressed="${sz.gl !== 0}">Glass doors</button><button class="chip" data-${scope}="gl" data-v="0" aria-pressed="${sz.gl === 0}">Plain doors</button></div>
       <p class="hint">${n} door${n > 1 ? 's' : ''}, ${Math.round((sz.W - 4 - GU.G*(n - 1))/n)} mm each.</p>`;
   }
@@ -365,7 +366,8 @@ function bindCat3D(){
 /* ---------- room: units ---------- */
 const units = () => st.units || (st.units = []);
 /* fixed depths (570) also for units already in the room (tall units were adjustable before v1.0.28) */
-units().forEach(u => { const d = UNITS[u.t]; if (d && d.dFixed) u.D = d.d[2]; });
+units().forEach(u => { const d = UNITS[u.t]; if (d && d.dFixed) u.D = d.d[2];
+  if (u.t == 'tallDisplay'){ u.W = d.w[2]; u.H = d.h[2]; u.nd = d.nd[2]; } });   // bifold: standard size only (Denis, v1.0.50)
 const byId = id => units().find(u => u.id == id);
 function addUnit(t, opt){
   const sz = catSize(t), d = UNITS[t];
