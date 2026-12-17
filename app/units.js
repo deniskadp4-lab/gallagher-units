@@ -137,12 +137,15 @@ const displayDoors = u => u.nd || (u.W <= 600 ? 1 : u.W <= 1000 ? 2 : 4);
 
 /* Fronts of a unit, as rectangles on its front face(s). face 'A' = the main front,
    face 'B' = the second leg of an L-shaped corner unit (its x runs along local z). */
-/* drawer unit: the chosen layout. Bottom front flush, 2.5 between, what is left over stays at the top. */
+/* drawer unit: the chosen layout. Bottom front flush, always 5 mm at the top (Denis); what is left over
+   is shared equally between the fronts (720: 140+283+283 → 4.5 between, 355+355 → 5, 140+571 door → 4). */
 function drawerFronts(u){
   const o = drawerSet(u), W = u.W, out = [];
   if (!o) return out;
+  const it = setItems(o[0]), sum = it.reduce((s, f) => s + f.h, 0);
+  const gap = it.length > 1 ? Math.max(G, (u.H - 2*G - sum) / (it.length - 1)) : G;
   let y = 0;
-  [...setItems(o[0])].reverse().forEach(f => { out.push(...across(2, W-2, y, f.h, f.k, f.k == 'door' ? 'top' : 'rail', f.k == 'door' ? nDoors(W) : 1)); y += f.h + G; });
+  [...it].reverse().forEach(f => { out.push(...across(2, W-2, y, f.h, f.k, f.k == 'door' ? 'top' : 'rail', f.k == 'door' ? nDoors(W) : 1)); y += f.h + gap; });
   return out;
 }
 /* Gola (handleless): no handles. Base: fronts up to 40 under the top (the channel), a lower drawer
