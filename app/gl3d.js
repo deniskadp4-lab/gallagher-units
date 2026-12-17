@@ -147,23 +147,37 @@ function materials(){
   // world size of the texture on each material
   MATS.scale = {paint:T.size.wall, wood:T.size.wood, woodCarc:T.size.wood, woodTop:T.size.wood, melamine:T.size.wall, stone:T.size.stone, concrete:T.size.stone,
                 planks:T.size.planks, tiles:T.size.tiles, wall:T.size.wall};
-  // soft shade along the edges of every board (like a real eased edge): shaker frames and panels read again
-  ['paint','wood','woodCarc','woodTop','melamine','stone','concrete','metal','blackMetal','darkMetal','matteBlack','blackGlass','enamel'].forEach(k => edgeShade(MATS[k]));
   return MATS;
 }
-/* fe = position on the face (mm from its corner) and the face size; darken the last 1-2 mm to the edge.
-   Far away (several mm per pixel) the shade fades out, so the room view does not get outlines. */
-function edgeShade(m){
-  m.onBeforeCompile = sh => {
-    sh.vertexShader = 'attribute vec4 fe;\nvarying vec4 vFe;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFe = fe;');
-    sh.fragmentShader = 'varying vec4 vFe;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-      float ed = min(min(vFe.x, vFe.z - vFe.x), min(vFe.y, vFe.w - vFe.y));
-      float px = max(fwidth(vFe.x), fwidth(vFe.y));
-      float em = 1.0 - smoothstep(0.0, max(1.8, px * 1.2), ed);
-      diffuseColor.rgb *= 1.0 - 0.38 * em * clamp(2.5 / max(px, 0.001), 0.0, 1.0);`);
-  };
-  m.customProgramCacheKey = () => 'edge';
-}
+/* Every board gets rounded edges (about 2 mm, like the doors in the Corner Unit Calculator).
+   Template of a box with rounded edges: each corner says which side of the box it is on (sel),
+   whether it is moved in by the radius (ins), and its normal. Edge strips blend the normals of
+   their two faces, so they shade like a round edge. */
+const RB = (() => {
+  const T = [], V = (sel, ins, n) => ({sel, ins, n});
+  const nrm = (a, s) => { const n = [0,0,0]; n[a] = s ? 1 : -1; return n; };
+  for (let a = 0; a < 3; a++) for (let s = 0; s < 2; s++){            // 6 faces
+    const b = (a+1)%3, d = (a+2)%3, q = [[0,0],[1,0],[1,1],[0,1]].map(([sb, sd]) => { const sel = [], ins = []; sel[a] = s; ins[a] = 0; sel[b] = sb; ins[b] = 1; sel[d] = sd; ins[d] = 1; return V(sel, ins, nrm(a, s)); });
+    T.push([q[0], q[1], q[2]], [q[0], q[2], q[3]]);
+  }
+  for (let e = 0; e < 3; e++){                                          // 12 edges
+    const a = (e+1)%3, b = (e+2)%3;
+    for (let sa = 0; sa < 2; sa++) for (let sb = 0; sb < 2; sb++){
+      const P = (end, onA) => { const sel = [], ins = []; sel[e] = end; ins[e] = 1; sel[a] = sa; sel[b] = sb; ins[a] = onA ? 0 : 1; ins[b] = onA ? 1 : 0; return V(sel, ins, onA ? nrm(a, sa) : nrm(b, sb)); };
+      const q = [P(0,1), P(1,1), P(1,0), P(0,0)]; T.push([q[0], q[1], q[2]], [q[0], q[2], q[3]]);
+    }
+  }
+  for (let s0 = 0; s0 < 2; s0++) for (let s1 = 0; s1 < 2; s1++) for (let s2 = 0; s2 < 2; s2++){   // 8 corners
+    const sel = [s0, s1, s2]; T.push([0,1,2].map(a => { const ins = [1,1,1]; ins[a] = 0; return V(sel, ins, nrm(a, sel[a])); }));
+  }
+  // turn every triangle to face outwards (checked on a test box)
+  const pos = v => [0,1,2].map(k => v.sel[k] ? 1 - v.ins[k]*.2 : v.ins[k]*.2);
+  T.forEach(t => { const [p, q, r] = t.map(pos), u = [q[0]-p[0], q[1]-p[1], q[2]-p[2]], w = [r[0]-p[0], r[1]-p[1], r[2]-p[2]];
+    const g = [u[1]*w[2]-u[2]*w[1], u[2]*w[0]-u[0]*w[2], u[0]*w[1]-u[1]*w[0]], n = [0,1,2].map(k => t[0].n[k] + t[1].n[k] + t[2].n[k]);
+    if (g[0]*n[0] + g[1]*n[1] + g[2]*n[2] < 0) t.reverse(); });
+  return T.flat();
+})();
+const FLAT = (() => { const T = []; FACES.forEach(([nn, f]) => [0,1,2,0,2,3].forEach(i => T.push({sel:f[i], ins:[0,0,0], n:nn}))); return T; })();
 
 class View3D {
   constructor(canvas){
@@ -211,26 +225,26 @@ class View3D {
     const grp = new THREE.Group(); let total = 0;
     Object.entries(by).forEach(([k, list]) => {
       const mat = M[k], sz = M.scale[k] || 1000, avg = mat.map ? mat.map.userData.avg : 1, grain = k == 'wood' || k == 'woodCarc' || k == 'woodTop';
-      const n = list.length * 36, P = new Float32Array(n*3), N = new Float32Array(n*3), C = new Float32Array(n*3), U = new Float32Array(n*2), F = new Float32Array(n*4); let o = 0, q = 0, r4 = 0;
+      const round = !shell && !mat.transparent, tpl = round ? RB : FLAT;
+      const n = list.length * tpl.length, P = new Float32Array(n*3), N = new Float32Array(n*3), C = new Float32Array(n*3), U = new Float32Array(n*2); let o = 0, q = 0;
       list.forEach(b => {
-        const col = b.rgb ? lin(b.rgb, 1) : lin(hexRGB(b.c)), X = [b.x0,b.x1], Y = [b.y0,b.y1], Z = [b.z0,b.z1];
+        const col = b.rgb ? lin(b.rgb, 1) : lin(hexRGB(b.c)), lo = [b.x0, b.y0, b.z0], hi = [b.x1, b.y1, b.z1];
         for (let i = 0; i < 3; i++) col[i] /= avg;                       // the texture darkens a little: keep the catalogue colour on average
-        const dims = [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0];
+        const dims = [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0], c = round ? Math.min(2, Math.min(...dims) / 3) : 0;
         // a different piece of the texture for every board, the same every time it is drawn
         const h = Math.abs(Math.sin(b.x0*12.9898 + b.y0*78.233 + b.z0*37.719) * 43758.5453), du = h % 1, dv = (h * 7.13) % 1;
-        FACES.forEach(([nn, f]) => {
-          const ax = nn[0] ? [2, 1] : nn[1] ? [0, 2] : [0, 1];            // the two axes of this face
+        tpl.forEach(v => {
+          const nn = v.n, ax = nn[0] ? [2, 1] : nn[1] ? [0, 2] : [0, 1];   // the two axes of this face
           // grain along the longer side of the face (stiles up, rails across, tops along)
           const uv = grain && dims[ax[1]] > dims[ax[0]] ? [ax[1], ax[0]] : ax;
-          [0,1,2,0,2,3].forEach(i => { const k3 = f[i], p = [X[k3[0]], Y[k3[1]], Z[k3[2]]];
-            P[o] = p[0]; P[o+1] = p[1]; P[o+2] = p[2]; N.set(nn, o); C.set(col, o); o += 3;
-            F[r4++] = k3[ax[0]] * dims[ax[0]]; F[r4++] = k3[ax[1]] * dims[ax[1]]; F[r4++] = dims[ax[0]]; F[r4++] = dims[ax[1]];
-            U[q++] = p[uv[0]] / sz + (shell ? 0 : du); U[q++] = p[uv[1]] / sz + (shell ? 0 : dv); });
+          for (let k = 0; k < 3; k++) P[o+k] = v.sel[k] ? hi[k] - v.ins[k]*c : lo[k] + v.ins[k]*c;
+          U[q++] = P[o+uv[0]] / sz + (shell ? 0 : du); U[q++] = P[o+uv[1]] / sz + (shell ? 0 : dv);
+          N.set(nn, o); C.set(col, o); o += 3;
         });
       });
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
-      g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setAttribute('fe', new THREE.BufferAttribute(F, 4));
+      g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2));
       g.computeBoundingBox(); g.computeBoundingSphere();
       const m = new THREE.Mesh(g, mat);
       m.receiveShadow = true; m.castShadow = !shell && k != 'glass';     // units cast shadows; floor and walls only receive them
@@ -251,7 +265,17 @@ class View3D {
     const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({vertexColors:true, toneMapped:false, depthTest:false, depthWrite:false}));
     const gr = this._put(name, l, this.lines); gr.visible = null; gr.n = P.length / 3;
   }
-  eye(){ const c = this.cam, cp = Math.cos(c.pitch);
+  /* the camera glides to where the app puts it (like the Corner Unit Calculator) */
+  _step(dt){
+    const c = this.cam, d = this._cur;
+    if (!d){ this._cur = {yaw:c.yaw, pitch:c.pitch, dist:c.dist, target:[...c.target], fov:c.fov}; return false; }
+    const k = 1 - Math.pow(1e-5, dt); let moving = false;
+    const go = (a, b, eps) => { if (Math.abs(b - a) <= eps) return b; moving = true; return a + (b - a) * k; };
+    d.yaw = go(d.yaw, c.yaw, 1e-4); d.pitch = go(d.pitch, c.pitch, 1e-4); d.dist = go(d.dist, c.dist, Math.max(0.5, c.dist * 1e-4)); d.fov = c.fov;
+    for (let i = 0; i < 3; i++) d.target[i] = go(d.target[i], c.target[i], 0.5);
+    return moving;
+  }
+  eye(){ const c = this._cur || this.cam, cp = Math.cos(c.pitch);
     return [c.target[0] + c.dist*cp*Math.sin(c.yaw), c.target[1] + c.dist*Math.sin(c.pitch), c.target[2] + c.dist*cp*Math.cos(c.yaw)]; }
   /* size the canvas and point the camera */
   _sync(){
@@ -262,20 +286,28 @@ class View3D {
       if (this.comp){ this.comp.setPixelRatio(dpr); this.comp.setSize(w, h); }
     }
     const cam = this.camera, e = this.eye();
-    cam.fov = this.cam.fov * 180 / Math.PI; cam.aspect = w / h;
+    cam.fov = (this._cur || this.cam).fov * 180 / Math.PI; cam.aspect = w / h;
     // near / far follow the distance: sharper depth for the ambient occlusion
-    cam.near = Math.max(20, this.cam.dist / 200); cam.far = this.cam.dist * 8 + 20000; cam.updateProjectionMatrix();
-    cam.position.set(e[0], e[1], e[2]); cam.up.set(0, 1, 0); cam.lookAt(...this.cam.target); cam.updateMatrixWorld();
+    const cd = (this._cur || this.cam).dist; cam.near = Math.max(20, cd / 200); cam.far = cd * 8 + 20000; cam.updateProjectionMatrix();
+    cam.position.set(e[0], e[1], e[2]); cam.up.set(0, 1, 0); cam.lookAt(...(this._cur || this.cam).target); cam.updateMatrixWorld();
     return e;
   }
   matrix(){ this._sync(); return new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse).toArray(); }
   /* Fast picture on every call (turning, dragging). When nothing has moved for a moment,
      one finished picture: shadows brought up to date and, on computers, ambient occlusion. */
   render(){
-    try { this._draw(false); }
-    catch(err){ console.error(err); }
-    clearTimeout(this._t);
-    this._t = setTimeout(() => { if (this.cv.isConnected && this.cv.clientWidth) try { this._draw(true); } catch(err){ console.error(err); this.aoOn = false; } }, 250);
+    if (this._anim) return;                       // already drawing frames: the next one picks this up
+    this._anim = true; this._last = performance.now();
+    if (!this._tick) this._tick = now => {
+      const dt = Math.min(0.1, Math.max(0, (now - this._last) / 1000)); this._last = now;
+      const moving = this._step(dt);
+      try { this._draw(false); } catch(err){ console.error(err); }
+      if (moving){ requestAnimationFrame(this._tick); return; }
+      this._anim = false;
+      clearTimeout(this._t);
+      this._t = setTimeout(() => { if (!this._anim && this.cv.isConnected && this.cv.clientWidth) try { this._draw(true); } catch(err){ console.error(err); this.aoOn = false; } }, 250);
+    };
+    requestAnimationFrame(this._tick);
   }
   _ao(){
     if (!this.comp){
