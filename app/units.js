@@ -625,8 +625,10 @@ function openMap(f, u){
                    : (a0,a1,b0,b1,c0,c1) => [hx-c1,hx-c0,b0,b1,fw-(s-a0),fw-(s-a1)];
   }
   if (f.k == 'door' || f.k == 'glass' || f.k == 'amdoor'){
-    if (f.side == 'L'){ const hx = x + w; return (a0,a1,b0,b1,c0,c1) => [hx+c0,hx+c1,b0,b1,hx-a1,hx-a0]; }
-    return (a0,a1,b0,b1,c0,c1) => [x-c1,x-c0,b0,b1,a0-x,a1-x];
+    // opened 90°: the door's face ends about 2.5 mm inside the gable's outer face, never outside the unit (Denis)
+    if (f.side == 'L'){ const hx = x + w - 0.5 - DT; return (a0,a1,b0,b1,c0,c1) => [hx+c0,hx+c1,b0,b1,x+w-a1,x+w-a0]; }
+    const hx = x + 0.5 + DT;
+    return (a0,a1,b0,b1,c0,c1) => [hx-c1,hx-c0,b0,b1,a0-x,a1-x];
   }
   return null;
 }
