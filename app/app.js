@@ -149,7 +149,7 @@ document.addEventListener('change', e => {
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-sw]'); if (!b) return;
   const k = b.dataset.sw, v = b.dataset.v;
-  if (k.startsWith('u:')){ const u = byId(st.sel); if (!u) return; const f = k.slice(2); if (v) u[f] = v; else delete u[f]; save(); redrawRoom(true); return; }
+  if (k.startsWith('u:')){ const L = picked().map(byId); if (!L.length) return; const f = k.slice(2); L.forEach(u => { if (v) u[f] = v; else delete u[f]; }); save(); redrawRoom(true); return; }
   S()[k] = v; save(); refreshFinish();
 });
 function refreshFinish(){
@@ -428,7 +428,7 @@ function rotate(u){
   u.r = (u.r + 1) & 3; const n = bboxOf(u);
   moveTo(u, cx - (n.x1 - n.x0)/2, cz - (n.z1 - n.z0)/2, false);
 }
-function removeSel(){ if (st.sel == null) return; st.units = units().filter(u => u.id != st.sel); st.sel = null; save(); redrawRoom(true); }
+function removeSel(){ const P = picked(); if (!P.length) return; st.units = units().filter(u => !P.includes(u.id)); st.sel = null; unpickAll(); save(); redrawRoom(true); }
 
 /* ---------- room: side panels ---------- */
 /* Palette for touch screens: tap a unit to pick it (its sizes show below), then drag it
@@ -513,10 +513,37 @@ $('drawerBtn').onclick = () => document.body.classList.contains('drawer') ? clos
 $('drawerX').onclick = closeDrawer;
 $('drawerBg').onclick = closeDrawer;
 
-/* ---------- unit menu: tap a unit in the plan or in 3D and its menu opens next to it
+/* ---------- unit menu: double-click / double-tap a unit in the plan or in 3D and its menu opens next to it
    (like the kitchen planners: quick actions on top, then the unit's options in tabs) ---------- */
 const menu = {open:false, x:0, y:0, step:10};
 function openMenu(cx, cy){ menu.open = true; menu.x = cx; menu.y = cy; renderSel(); }
+/* Ctrl + click (Cmd on a Mac): pick more units together (Denis). st.multi holds them; with two or
+   more picked, the menu changes the door range / colour of all of them, and dragging one moves them all. */
+const picked = () => { const m = (st.multi || []).filter(id => byId(id)); return m.length > 1 ? m : (st.sel != null && byId(st.sel) ? [st.sel] : []); };
+const isPicked = id => picked().includes(id);
+function ctrlPick(u, cx, cy){
+  let m = (st.multi || []).filter(id => byId(id));
+  if (!m.length && st.sel != null && byId(st.sel)) m = [st.sel];
+  if (m.includes(u.id)) m = m.filter(id => id != u.id); else m.push(u.id);
+  st.multi = m; st.sel = m.length ? m[m.length - 1] : null; lastTap = null;
+  save(); redrawRoom();
+  if (m.length > 1) openMenu(cx, cy); else if (!m.length) closeMenu(); else renderSel();
+}
+const unpickAll = () => { st.multi = []; };
+/* moving one of the picked units moves the others by the same amount */
+function moveGroup(u, grp, fn){
+  const b0 = bboxOf(u); fn(); if (!grp || !grp.length) return;
+  const b1 = bboxOf(u), dx = b1.x0 - b0.x0, dz = b1.z0 - b0.z0; grp.forEach(o => { o.x += dx; o.z += dz; });
+}
+/* a tap / click on a unit only picks it; a double tap / double-click opens its menu (Denis) */
+let lastTap = null;
+function tapUnit(cx, cy){
+  if ((st.multi || []).length > 1){ unpickAll(); redrawRoom(); }   // a plain click on a picked unit: only that one
+  const now = performance.now(), d = lastTap;
+  if (d && d.id == st.sel && now - d.t < 450 && Math.hypot(cx - d.x, cy - d.y) < 30){ lastTap = null; openMenu(cx, cy); return; }
+  lastTap = {t:now, x:cx, y:cy, id:st.sel};
+  if (menu.open) renderSel();
+}
 function closeMenu(){ menu.open = false; $('umenu').hidden = true; }
 /* screen point of a unit: its middle in the plan, else the middle of the views */
 function unitScreenPt(u){
@@ -531,6 +558,10 @@ function placeMenu(){
   const m = $('umenu'), V = $('views').getBoundingClientRect();
   m.style.maxHeight = Math.max(200, V.height - 16) + 'px';
   const w = m.offsetWidth, h = m.offsetHeight;
+  if (st.menuPos){   // dragged somewhere by hand: it stays there (kept inside the views)
+    const t = clamp(st.menuPos.t, 0, Math.max(0, V.height - 160));
+    m.style.left = clamp(st.menuPos.l, 0, Math.max(0, V.width - w)) + 'px'; m.style.top = t + 'px'; m.style.maxHeight = Math.max(150, V.height - t - 8) + 'px'; return;
+  }
   let l = menu.x - V.left + 28; if (l + w > V.width - 8) l = menu.x - V.left - w - 28;
   l = clamp(l, 8, Math.max(8, V.width - w - 8));
   const t = clamp(menu.y - V.top - 70, 8, Math.max(8, V.height - h - 8));
@@ -540,6 +571,7 @@ const MENU_TABS = [['size','Size & fronts'], ['door','Door'], ['pos','Position']
 function renderSel(){
   const u = byId(st.sel), box = $('umenu');
   if (!u || !menu.open){ box.hidden = true; return; }
+  if (picked().length > 1){ renderMulti(box, picked().map(byId)); return; }
   const d = UNITS[u.t], b = bboxOf(u), tab = MENU_TABS.some(x => x[0] == st.menuTab) ? st.menuTab : 'size';
   const body = box.querySelector('.um-body'), keep = body ? body.scrollTop : 0;
   let inner = '';
@@ -556,7 +588,7 @@ function renderSel(){
         ${u.ey != null ? `<p class="hint">Moved by hand. <button class="btn ghost small" id="selLine" type="button">Back to the top line</button></p>` : `<p class="hint">Top on the wall-units line (${u.elev + u.H}).</p>`}` : ''}
       <p class="hint">Or drag the unit in the plan or in 3D. It snaps to the walls and the units next to it.</p>`;
   }
-  box.innerHTML = `<div class="um-head"><div><b>${esc(d.label)}</b><span>${u.W}${u.W2 ? '/' + u.W2 : ''} × ${u.H} × ${u.D}${d.layer == 'floor' ? '' : GU.kindOf(u) == 'sink' ? ' · removable back' : ' · 18 solid back'}</span></div>
+  box.innerHTML = `<div class="um-head" title="Drag to move the menu · double-click here to put it back next to the unit"><i class="um-grip" aria-hidden="true">⠿</i><div><b>${esc(d.label)}</b><span>${u.W}${u.W2 ? '/' + u.W2 : ''} × ${u.H} × ${u.D}${d.layer == 'floor' ? '' : GU.kindOf(u) == 'sink' ? ' · removable back' : ' · 18 solid back'}</span></div>
       <button type="button" class="um-x" id="umClose" aria-label="Close the menu">×</button></div>
     <div class="um-acts"><button type="button" id="selRot"><i>⟳</i>Rotate</button><button type="button" id="selDup"><i>⧉</i>Copy</button>
       <button type="button" id="selDel" class="del"><i>✕</i>Delete</button></div>
@@ -583,12 +615,52 @@ function renderSel(){
   if ($('selX')) $('selX').onchange = e => { const b0 = bboxOf(u); u.x += (+e.target.value || 0) - b0.x0; save(); redrawRoom(true); };
   if ($('selZ')) $('selZ').onchange = e => { const b0 = bboxOf(u); u.z += (+e.target.value || 0) - b0.z0; save(); redrawRoom(true); };
   $('umClose').onclick = closeMenu;
+  dragMenu(box);
   $('selRot').onclick = () => { rotate(u); save(); redrawRoom(true); };
   $('selDup').onclick = () => { const b0 = bboxOf(u); const c = Object.assign({}, u, {id:st.seq++}); units().push(c); moveTo(c, b0.x1, b0.z0, false); st.sel = c.id; save(); redrawRoom(true); toast('Copy added next to it'); };
   $('selDel').onclick = () => { const n = d.label; removeSel(); toast(n + ' deleted'); };
   placeMenu();
 }
 window.addEventListener('resize', () => { if (menu.open && !$('umenu').hidden) placeMenu(); });
+/* menu for several picked units (Ctrl + click): door range and colour for all of them, delete all */
+function renderMulti(box, L){
+  const fin = GU.finishOf(L[0], S()), same = f => L.every(u => (u[f] || '') == (L[0][f] || '')) ? (L[0][f] || '') : '';
+  const names = {}; L.forEach(u => { const n = UNITS[u.t].label; names[n] = (names[n] || 0) + 1; });
+  box.innerHTML = `<div class="um-head" title="Drag to move the menu · double-click here to put it back next to the unit"><i class="um-grip" aria-hidden="true">⠿</i><div><b>${L.length} units picked</b><span>${esc(Object.entries(names).map(([n, k]) => k > 1 ? k + ' × ' + n : n).join(', '))}</span></div>
+      <button type="button" class="um-x" id="umClose" aria-label="Close the menu">×</button></div>
+    <div class="um-acts"><button type="button" id="mulOne"><i>◌</i>Unpick</button><button type="button" id="selDel" class="del"><i>✕</i>Delete all</button></div>
+    <div class="um-body"><div class="zone" style="margin-top:4px"><b>Door of these ${L.length} units</b>
+      ${rangeSelect('data-ufin="style"', same('style'), 'As their zone (base / wall / tall)')}
+      ${swatches('u:door', same('door'), fin.style, 'As their zone (base / wall / tall)')}
+      <p class="hint" style="margin:3px 0 0">Changes all of them at once. Ctrl + click a unit to add it or take it out. Drag one of them: they all move.</p></div></div>`;
+  box.hidden = false;
+  const us = box.querySelector('[data-ufin]');
+  if (us) us.onchange = e => { L.forEach(u => { if (e.target.value) u.style = e.target.value; else delete u.style;
+      const ok = coloursFor(GU.finishOf(Object.assign({}, u, {door:null}), S()).style).map(([k]) => k);
+      if (u.door && !ok.includes(u.door)) u.door = ok[0];
+      if (!u.door && !ok.includes(GU.finishOf(u, S()).door)) u.door = ok[0]; });
+    save(); redrawRoom(true); };
+  $('umClose').onclick = closeMenu;
+  $('mulOne').onclick = () => { unpickAll(); closeMenu(); save(); redrawRoom(); };
+  $('selDel').onclick = () => { const n = L.length; removeSel(); toast(n + ' units deleted'); };
+  dragMenu(box); placeMenu();
+}
+/* drag the menu by its top bar to anywhere over the views, so it does not hide the units */
+function dragMenu(box){
+  const head = box.querySelector('.um-head'); if (!head) return;
+  head.onpointerdown = e => {
+    if (e.target.closest('button') || getComputedStyle(box).position == 'fixed') return;   // phones: bottom sheet
+    const V = $('views').getBoundingClientRect(), r = box.getBoundingClientRect(), ox = e.clientX - r.left, oy = e.clientY - r.top;
+    try { head.setPointerCapture(e.pointerId); } catch(_){}
+    head.classList.add('dragging'); e.preventDefault();
+    head.onpointermove = ev => {
+      const l = clamp(ev.clientX - V.left - ox, 0, Math.max(0, V.width - r.width)), t = clamp(ev.clientY - V.top - oy, 0, Math.max(0, V.height - 160));
+      box.style.left = l + 'px'; box.style.top = t + 'px'; box.style.maxHeight = Math.max(150, V.height - t - 8) + 'px'; st.menuPos = {l, t};   // shorter lower down: it stays inside
+    };
+    head.onpointerup = head.onpointercancel = () => { head.onpointermove = null; head.classList.remove('dragging'); save(); };
+  };
+  head.ondblclick = e => { if (e.target.closest('button')) return; delete st.menuPos; save(); placeMenu(); };
+}
 /* this unit's own door range / colour (empty = as its zone: base, wall or tall units) */
 function selDoorHTML(u){
   const zone = ({'':'base', W:'wall', T:'tall'})[GU.zoneOf(u)], fin = GU.finishOf(u, S()), C = GU.COLORS.door;
@@ -599,10 +671,10 @@ function selDoorHTML(u){
 }
 function renderList(bad){
   const U = units();
-  $('uList').innerHTML = U.length ? U.map(u => `<button data-id="${u.id}" aria-pressed="${u.id == st.sel}" class="${bad.has(u.id) ? 'bad' : ''}"><span>${esc(UNITS[u.t].label)}</span><span>${u.W}${u.W2 ? '/' + u.W2 : ''} × ${u.H}</span></button>`).join('')
+  $('uList').innerHTML = U.length ? U.map(u => `<button data-id="${u.id}" aria-pressed="${isPicked(u.id)}" class="${bad.has(u.id) ? 'bad' : ''}"><span>${esc(UNITS[u.t].label)}</span><span>${u.W}${u.W2 ? '/' + u.W2 : ''} × ${u.H}</span></button>`).join('')
     : '<p class="hint" style="margin:0">No units yet.</p>';
-  if (U.length) $('uList').insertAdjacentHTML('beforeend', '<p class="hint">Tap a unit in the plan or in 3D: its menu opens next to it.</p>');
-  $('uList').querySelectorAll('button').forEach(b => b.onclick = () => { st.sel = +b.dataset.id; save(); redrawRoom(); if (narrow()) closeDrawer(); const p = unitScreenPt(byId(st.sel)); openMenu(p[0], p[1]); });
+  if (U.length) $('uList').insertAdjacentHTML('beforeend', '<p class="hint">Double-click (double tap) a unit in the plan or in 3D: its menu opens. Drag the menu by its top bar to move it.</p>');
+  $('uList').querySelectorAll('button').forEach(b => b.onclick = e => { if (e.ctrlKey || e.metaKey){ const r = b.getBoundingClientRect(); ctrlPick(byId(+b.dataset.id), r.right, r.top); return; } unpickAll(); st.sel = +b.dataset.id; save(); redrawRoom(); if (narrow()) closeDrawer(); const p = unitScreenPt(byId(st.sel)); openMenu(p[0], p[1]); });
   if (bad.size) $('uList').insertAdjacentHTML('beforeend', `<p class="warn">Red: units that overlap or do not fit in the room (walls or ceiling).</p>`);
 }
 function bindRoomInputs(){
@@ -655,7 +727,7 @@ function renderPlan(bad){
   const up = u => UNITS[u.t].layer == 'wall' || UNITS[u.t].layer == 'counter';
   const order = [...units()].sort((a, b) => up(a) - up(b));
   order.forEach(u => {
-    const d = UNITS[u.t], wall = up(u), sel = u.id == st.sel, red = bad.has(u.id);
+    const d = UNITS[u.t], wall = up(u), sel = isPicked(u.id), red = bad.has(u.id);
     const fill = wall ? '#2e3d52' : d.layer == 'floor' ? '#c9ccce' : (d.layer == 'tall' ? '#cfd5cc' : '#e7e2d6');
     const stroke = red ? '#c0392b' : sel ? '#cc9575' : (wall ? '#2e3d52' : '#1b241f');
     h += `<g data-id="${u.id}" style="cursor:move">`;
@@ -733,9 +805,12 @@ $('plan').addEventListener('pointerdown', e => {
   const g = e.target.closest('g[data-id]'), svg = $('planSvg'); if (!svg || ppinch) return;
   if (e.target.closest('#planFit')) return;
   if (!g){ ppan = {sx:e.clientX, sy:e.clientY, x:e.clientX, y:e.clientY, moved:false}; try { $('plan').setPointerCapture(e.pointerId); } catch(_){} return; }
-  const u = byId(+g.dataset.id), again = st.sel == u.id; st.sel = u.id;
+  if (e.ctrlKey || e.metaKey){ ctrlPick(byId(+g.dataset.id), e.clientX, e.clientY); return; }
+  const u = byId(+g.dataset.id), inGrp = picked().length > 1 && isPicked(u.id), again = st.sel == u.id || inGrp;
+  if (!inGrp) unpickAll();
+  st.sel = u.id;
   const p = svgPt(svg, e), b = bboxOf(u);
-  pd = {u, ox:p.x - b.x0, oz:p.y - b.z0, sx:e.clientX, sy:e.clientY, moved:false}; try { $('plan').setPointerCapture(e.pointerId); } catch(_){}
+  pd = {u, grp: inGrp ? picked().filter(id => id != u.id).map(byId) : [], ox:p.x - b.x0, oz:p.y - b.z0, sx:e.clientX, sy:e.clientY, moved:false}; try { $('plan').setPointerCapture(e.pointerId); } catch(_){}
   if (!again){ closeMenu(); redrawRoom(); }
 });
 $('plan').addEventListener('pointermove', e => {
@@ -750,12 +825,12 @@ $('plan').addEventListener('pointermove', e => {
   // a small wobble of the finger is still a tap: the unit only moves after 6 px
   if (!pd.moved){ if (Math.hypot(e.clientX - pd.sx, e.clientY - pd.sy) < 6) return; pd.moved = true; closeMenu(); }
   const p = svgPt($('planSvg'), e);
-  moveTo(pd.u, Math.round(p.x - pd.ox), Math.round(p.y - pd.oz), true); redrawRoom(true, true);
+  moveGroup(pd.u, pd.grp, () => moveTo(pd.u, Math.round(p.x - pd.ox), Math.round(p.y - pd.oz), true)); redrawRoom(true, true);
 });
 $('plan').addEventListener('pointerup', e => {
-  if (ppan){ const tap = !ppan.moved; ppan = null; if (tap && st.sel != null){ st.sel = null; closeMenu(); redrawRoom(); } return; }   // a tap on empty space
+  if (ppan){ const tap = !ppan.moved; ppan = null; if (tap && st.sel != null){ st.sel = null; unpickAll(); closeMenu(); redrawRoom(); } return; }   // a tap on empty space
   if (!pd) return; const tap = !pd.moved; pd = null;
-  if (tap) openMenu(e.clientX, e.clientY); else { save(); redrawRoom(true); } });
+  if (tap) tapUnit(e.clientX, e.clientY); else { save(); redrawRoom(true); } });
 $('plan').addEventListener('pointercancel', () => { ppan = null; if (pd){ pd = null; save(); redrawRoom(true); } });
 $('plan').addEventListener('click', e => { if (e.target.closest('#planFit')){ pz.k = 1; applyPlanBox(); } });
 $('plan').addEventListener('wheel', e => { e.preventDefault(); zoomPlanAt(pz.k * Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); }, {passive:false});
@@ -794,8 +869,8 @@ function build3D(){
   buildSel();
 }
 function buildSel(){
-  if (!view) return; const u = byId(st.sel), bad = clashes(), L = [];
-  if (u){ const y = yRange(u); GU.footprint(u).forEach(p => L.push({x0:p.x0, x1:p.x1, z0:p.z0, z1:p.z1, y0:y[0], y1:y[1]})); }
+  if (!view) return; const bad = clashes(), L = [];
+  picked().map(byId).forEach(u => { const y = yRange(u); GU.footprint(u).forEach(p => L.push({x0:p.x0, x1:p.x1, z0:p.z0, z1:p.z1, y0:y[0], y1:y[1]})); });
   view.setLines('sel', L, '#cc9575');
   const B = []; units().forEach(o => { if (bad.has(o.id) && o.id != st.sel){ const y = yRange(o); GU.footprint(o).forEach(p => B.push({x0:p.x0, x1:p.x1, z0:p.z0, z1:p.z1, y0:y[0], y1:y[1]})); } });
   view.setLines('bad', B, '#c0392b');
@@ -835,9 +910,12 @@ function bind3D(){
     cv.setPointerCapture(e.pointerId);
     const pan = e.button == 2 || e.shiftKey;
     const hit = !pan && pick3D(e);
+    if (hit && (e.ctrlKey || e.metaKey)){ ctrlPick(hit.u, e.clientX, e.clientY); return; }
     if (hit){
-      const again = st.sel == hit.u.id; st.sel = hit.u.id; const b = bboxOf(hit.u);
-      drag = {k:'unit', u:hit.u, y:hit.p[1], ox:hit.p[0] - b.x0, oz:hit.p[2] - b.z0, sx:e.clientX, sy:e.clientY}; cv.style.cursor = 'grabbing';
+      const inGrp = picked().length > 1 && isPicked(hit.u.id), again = st.sel == hit.u.id || inGrp;
+      if (!inGrp) unpickAll();
+      st.sel = hit.u.id; const b = bboxOf(hit.u);
+      drag = {k:'unit', u:hit.u, grp: inGrp ? picked().filter(id => id != hit.u.id).map(byId) : [], y:hit.p[1], ox:hit.p[0] - b.x0, oz:hit.p[2] - b.z0, sx:e.clientX, sy:e.clientY}; cv.style.cursor = 'grabbing';
       if (!again){ closeMenu(); redrawRoom(); }
     } else drag = {k: pan ? 'pan' : 'orbit', x:e.clientX, y:e.clientY, sx:e.clientX, sy:e.clientY};
   });
@@ -846,7 +924,7 @@ function bind3D(){
     if (!drag.moved){ if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 6) return; drag.moved = true; if (drag.k == 'unit') closeMenu(); }
     if (drag.k == 'unit'){
       const p = GL3D.hitPlaneY(view.ray(e.clientX, e.clientY), drag.y); if (!p) return;
-      moveTo(drag.u, Math.round(p[0] - drag.ox), Math.round(p[2] - drag.oz), true); redrawRoom(true, true); return;
+      moveGroup(drag.u, drag.grp, () => moveTo(drag.u, Math.round(p[0] - drag.ox), Math.round(p[2] - drag.oz), true)); redrawRoom(true, true); return;
     }
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
     const c = view.cam;
@@ -859,8 +937,8 @@ function bind3D(){
     const d = drag; drag = null; cv.style.cursor = '';
     if (!d) return;
     const tap = !d.moved && e.type == 'pointerup';
-    if (d.k == 'unit'){ if (tap) openMenu(e.clientX, e.clientY); else { save(); redrawRoom(true); } }
-    else if (tap && d.k == 'orbit' && st.sel != null){ st.sel = null; closeMenu(); redrawRoom(); }   // a tap on empty space
+    if (d.k == 'unit'){ if (tap) tapUnit(e.clientX, e.clientY); else { save(); redrawRoom(true); } }
+    else if (tap && d.k == 'orbit' && st.sel != null){ st.sel = null; unpickAll(); closeMenu(); redrawRoom(); }   // a tap on empty space
   };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('wheel', e => { e.preventDefault(); view.cam.dist = clamp(view.cam.dist * Math.exp(e.deltaY * 0.0012), 800, 40000); dirty = true; }, {passive:false});
@@ -869,7 +947,8 @@ function bind3D(){
 document.addEventListener('keydown', e => {
   if (st.tab != 'room' || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   if (e.key == 'o' || e.key == 'O'){ toggleOpen(); return; }
-  if (e.key == 'Escape'){ if (menu.open) closeMenu(); closeDrawer(); return; }
+  if (e.key == 'Escape'){ if (menu.open) closeMenu(); closeDrawer(); if ((st.multi || []).length){ unpickAll(); redrawRoom(); } return; }
+  if (picked().length > 1){ if (e.key == 'Delete' || e.key == 'Backspace'){ e.preventDefault(); const n = picked().length; removeSel(); toast(n + ' units deleted'); } return; }
   const u = byId(st.sel); if (!u) return;
   if (e.key == 'r' || e.key == 'R'){ rotate(u); save(); redrawRoom(true); }
   if (e.key == 'Delete' || e.key == 'Backspace'){ e.preventDefault(); removeSel(); }

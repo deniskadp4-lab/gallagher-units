@@ -425,6 +425,9 @@ function parts(u, S){
     p.pins.forEach(q => { const c = q.clip ? CLIP : PIN, l = q.clip ? 16 : 12;
       B(T, T + l, q.y - 2.5, q.y + 3.5 + (q.clip ? 1.5 : 0), q.z - (q.clip ? 6 : 2.5), q.z + (q.clip ? 6 : 2.5), c, q.clip ? 'clip' : 'pin');
       B(W - T - l, W - T, q.y - 2.5, q.y + 3.5 + (q.clip ? 1.5 : 0), q.z - (q.clip ? 6 : 2.5), q.z + (q.clip ? 6 : 2.5), c, q.clip ? 'clip' : 'pin'); });
+    // blind corner (Denis): the door hangs on a post between the bottom and the top, 60 deep,
+    // standing behind the hinge edge of the door (its face where a gable's inner face would be)
+    if (K == 'blindCorner'){ const e = W - 2 - Math.min(W2, W - 4); B(e - 2, e + 16, T, H - T, D - 60, D, cc, 'carcass'); }
     inner(u, S, B, rv + T);
   }
   // legs behind the plinth (Denis 2026-12-17): black adjustable Ø40, 20 from the gables,
@@ -524,7 +527,7 @@ function hingeYs(f){
 function hingeBoxes(f, u, put, box){
   const len = f.face == 'B' ? (u.W2 || u.W) : u.W, T = 18, right = f.side == 'L';     // side = handle side: hinged on the other edge
   const edge = right ? f.x + f.w : f.x, dir = right ? -1 : 1;
-  const am = right ? (edge >= len - 20 ? len - T : edge) : (edge <= 20 ? T : edge);  // gable inner face (or a post)
+  const am = right ? (edge >= len - 20 ? len - T : edge - 16) : (edge <= 20 ? T : edge + 16);  // gable inner face, or the face of a post (blind corner)
   const cx = edge + dir * 22.5, A = (p, q) => [am + dir*p, am + dir*q].sort((s, t) => s - t);
   hingeYs(f).forEach(y => {
     const [p0, p1] = A(0, 9), [r0, r1] = A(9, 21);
