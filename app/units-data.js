@@ -13,7 +13,7 @@
      combinations made by tools/export_oven_data.py (TALL_DOORS in oven-data.js). doorSel = max doors.
    - Oven base: 600 wide only, always with a hob on top (Denis). Tall fridge housing: 600 wide only.
    - Blind corner: L filler = panel next to the door (default 140) + return at 90 deg (35-40) that the next run butts against.
-   - Bifold unit (key tallDisplay): on the worktop, no bottom, lower 500 open; 3-4 doors fold (4: two each way).
+   - Bifold unit (key tallDisplay): on the worktop, no bottom, lower 500 open, fixed shelf, divider + 4 removable shelves, void 17; 3-4 doors fold (4: two each way).
    - Depth and shelves (Denis, 2026-12-16): depth 570 everywhere, shelves 470 everywhere
      (570 - 470 - 18 solid back = 82 void); bin unit shelf 520 (void 32). Oven base keeps its own
      void so the appliance fits. ALL tall units: shelf 525 (sink 470) (void 27) (Denis, 2026-12-17).
@@ -49,8 +49,8 @@ window.UNITS = {
                 note:'Exact oven / micro / drawer layouts for the workshop are in the Oven tall units section.'},
   cornerLarder:{label:'Larder corner unit (L)', group:'Tall units', layer:'tall', w:[850,1300,900], w2:[850,1300,900], w2Label:'Second width', d:[570,570,570], dFixed:true, h:[1965,2155,2150], hStd:TALL_H, hFixed:true, rvoid:27, ovenH:true, L:true,
                 note:'Sizes from the Gallagher Corner Unit Calculator: larder corner 570 deep, shelves 470, 180° (crocodile) hinges, gutter between the doors (none, or door material fixed to the door on top).'},
-  tallDisplay: {label:'Bifold unit (on worktop)', group:'Tall units', layer:'counter', w:[300,1800,1000], d:[250,450,300], h:[1000,2400,1400], hStd:[1400], rvoid:5, nd:[1,4,2], gl:[0,1,1],
-                note:'Stands on the worktop, no bottom: open 500 mm full width at the bottom, shelves above. 3 or 4 doors fold like an accordion (bifold).'},
+  tallDisplay: {label:'Bifold unit (on worktop)', group:'Tall units', layer:'counter', w:[300,1800,1000], d:[250,450,300], h:[1000,2400,1400], hStd:[1400], rvoid:17, nd:[1,4,2], gl:[0,1,1],
+                note:'Stands on the worktop, no bottom: open 500 mm from the worktop to the fixed shelf, full width. Above it a vertical divider and 4 removable shelves (2 each side). Service void 17 behind the back. 3 or 4 doors fold like an accordion (bifold).'},
   /* Gola (handleless) units: Springhill Gola grids - base units 755 high with 715 fronts under the
      Gola channel, drawers 340 + 340 or 168 + 168 + 340; wall units standard with the Gola Wall profile
      under them; tall units with the Gola vertical profile. Built like the normal unit named in 'as'. */

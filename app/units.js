@@ -227,13 +227,14 @@ function fronts(u){
       const n = displayDoors(u), k = u.gl === 0 ? 'door' : 'glass', fr = across(2, W-2, 0, top, k, 'mid', n);
       if (n >= 3){
         /* bifold: the doors fold like an accordion. 4 doors: two fold to the left, two to the right;
-           3 doors: two fold to the left, one swings to the right. Handles on the meeting edges only. */
+           3 doors: two fold to the left, one swings to the right. The handle is on the folding edge of the
+           second leaf (where it joins the first), to pull the pair open and shut (Denis). */
         const fw = fr[0].w;
         fr[0].fold = {hx:2, dir:1, i:0, fw}; fr[0].hp = 'none';
-        fr[1].fold = {hx:2, dir:1, i:1, fw}; fr[1].side = 'R';
+        fr[1].fold = {hx:2, dir:1, i:1, fw}; fr[1].side = 'L';
         if (n == 4){
           fr[3].fold = {hx:W-2, dir:-1, i:0, fw}; fr[3].hp = 'none';
-          fr[2].fold = {hx:W-2, dir:-1, i:1, fw}; fr[2].side = 'L';
+          fr[2].fold = {hx:W-2, dir:-1, i:1, fw}; fr[2].side = 'R';
         } else fr[2].side = 'L';
       }
       add(fr); break; }
@@ -434,7 +435,11 @@ function parts(u, S){
     // and top, flush with the front, closes the gap between the doors (Denis); shelves are notched round it
     const post = (K == 'base' || K == 'wall' || K == 'sink') && W >= 800 ? [W/2 - 9, W/2 + 9, D - 60] : null;
     if (post) B(post[0], post[1], T, H - (RAILS ? BAR_T : T), post[2], D, cc, 'carcass');   // sink: up to the front bar
+    if (p.div){ const v = p.div; B(v.x0, v.x1, v.y0, v.y1, v.z0, v.z1, cc, 'carcass');          // bifold: vertical divider
+      if (!S.lite) p.pins.forEach(q => { B(v.x0 - 12, v.x0, q.y - 2.5, q.y + 3.5, q.z - 2.5, q.z + 2.5, PIN, 'pin'); B(v.x1, v.x1 + 12, q.y - 2.5, q.y + 3.5, q.z - 2.5, q.z + 2.5, PIN, 'pin'); });
+      if (!S.lite) p.holes.forEach(h => dot(h.d/2).forEach(([a, b]) => { B(v.x0 - 0.4, v.x0, h.y - b, h.y + b, h.z - a, h.z + a, HOLE, 'hole'); B(v.x1, v.x1 + 0.4, h.y - b, h.y + b, h.z - a, h.z + a, HOLE, 'hole'); })); }
     p.sh.forEach(s => {
+      if (s.x0 != null) return B(s.x0, s.x1, s.y, s.y + T, s.z0, s.z1, cc, 'carcass');
       if (!post || s.z1 <= post[2]) return B(T, W - T, s.y, s.y + T, s.z0, s.z1, cc, 'carcass');
       B(T, W - T, s.y, s.y + T, s.z0, post[2], cc, 'carcass');
       B(T, post[0], s.y, s.y + T, post[2], s.z1, cc, 'carcass'); B(post[1], W - T, s.y, s.y + T, post[2], s.z1, cc, 'carcass'); });
@@ -682,9 +687,17 @@ function shelfPlan(u){
       for (let i = 2; i <= 10; i += 2) loose(T + i*s, SD - 65);
       break; }
     case 'tallDisplay': {
+      // as the Springhill top bi-fold pantry (Denis): open base 500 from the worktop to the fixed shelf,
+      // above it a vertical divider in the middle and 4 removable shelves, 2 each side (space in thirds);
+      // narrow units (under 600) no divider: 2 shelves across
       out.sh.push({y:500, z0:zb, z1:D - 2, k:'fix'});
-      const n = Math.max(1, Math.round((H - 500 - 18) / 380));
-      for (let i = 1; i < n; i++){ const p = 500 + 18 + (H - 500 - 36) * i / n - 12; group(p, 3, 96); loose(p, SD - 68); }
+      const a = 500 + T, b = H - T, dv = u.W >= 600;
+      if (dv) out.div = {x0:u.W/2 - 9, x1:u.W/2 + 9, y0:a, y1:b, z0:zb, z1:D - 2};
+      [1, 2].forEach(i => { const p = a + (b - a) * i / 3 - 12; group(p, 3, 96);
+        rows.forEach(z => out.pins.push({y:p, z}));
+        const sh = {y:p + 3.5, z0:zb, z1:zb + SD - 68, k:'adj'};
+        if (dv) out.sh.push(Object.assign({x0:T, x1:u.W/2 - 9}, sh), Object.assign({x0:u.W/2 + 9, x1:u.W - T}, sh));
+        else out.sh.push(sh); });
       break; }
     default: shelvesOf(u).forEach(y => out.sh.push({y, z0:zb, z1:D - 2, k:'fix'}));
   }
