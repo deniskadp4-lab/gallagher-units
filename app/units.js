@@ -583,8 +583,13 @@ function shelfPlan(u){
       [D - 380, D - 150].forEach(z => { out.holes.push({y:y - 5, z, d:3}); out.pins.push({y:y - 5, z, clip:1}); });
       break; }
     case 'tallLarder': {
-      const m = H/2 - 9; out.sh.push({y:m, z0:zb, z1:D - 2, k:'fix'});
-      [[T, m], [m + T, H - T]].forEach(([a, b]) => [1, 2].forEach(i => { const p = a + (b - a) * i / 3; group(p, 5, 32); loose(p, SD - 65); }));
+      // Denis: only 3 full-depth (525) shelves: bottom, top and one fixed high under the top (at the
+      // fridge-housing shelf line: 329 clear above it, 1780 on 2145). Below it 5 loose shelves on a
+      // multibore row of 11 holes, evenly spaced; the shelves sit on every second hole.
+      const m = H - 2*T - 329; out.sh.push({y:m, z0:zb, z1:D - 2, k:'fix'});
+      const s = (m - T) / 12;
+      for (let i = 1; i <= 11; i++) rows.forEach(z => out.holes.push({y:T + i*s, z, d:5}));
+      for (let i = 2; i <= 10; i += 2) loose(T + i*s, SD - 65);
       break; }
     case 'tallDisplay': {
       out.sh.push({y:500, z0:zb, z1:D - 2, k:'fix'});
