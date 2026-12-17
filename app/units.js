@@ -403,16 +403,17 @@ function parts(u, S){
   } else {
     B(0, T, 0, H, 0, D, cc, 'carcass'); B(W - T, W, 0, H, 0, D, cc, 'carcass');
     // the bifold unit stands on the worktop with no bottom: the worktop is its floor
-    // sink: the bottom is the 470 shelf (Denis), from the front back to 470; behind it open
-    if (u.t != 'tallDisplay') B(T, W - T, 0, T, K == 'sink' ? D - (D - rv - T) : 0, D, cc, 'carcass');
+    // bottom and top are as deep as the shelves (Denis: "if it says 470, draw 470"): from the front
+    // back to the solid back; the back runs from the floor to the top behind them, the void behind it
+    if (u.t != 'tallDisplay') B(T, W - T, 0, T, rv + T, D, cc, 'carcass');
     if (K == 'sink'){
       // sink (Denis's workshop data): no top and no solid back. A removable back panel 405 high
       // (height − 315) on clips stands on the bottom; above it the open niche for the bowl.
       // Top: a 100 rail flat at the front, a 100 rail upright at the back of the gables.
       B(T, W - T, T, T + H - 315, SINK_BACK - T, SINK_BACK, back, 'carcass');
     } else {
-      if (!RAILS) B(T, W - T, H - T, H, 0, D, cc, 'carcass');
-      B(T, W - T, u.t == 'tallDisplay' ? 0 : T, H - T, rv, rv + T, back, 'carcass');
+      if (!RAILS) B(T, W - T, H - T, H, rv + T, D, cc, 'carcass');
+      B(T, W - T, 0, H, rv, rv + T, back, 'carcass');
     }
     // hob, oven base and sink units (Denis, photos 2026-12-17): no top board, one ribbed aluminium bar
     // at the front instead, held by a grey plastic bracket screwed to the inside of each gable

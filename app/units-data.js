@@ -15,8 +15,8 @@
    - Blind corner: L filler = panel next to the door (default 140) + return at 90 deg (35-40) that the next run butts against.
    - Bifold unit (key tallDisplay): on the worktop, no bottom, lower 500 open; 3-4 doors fold (4: two each way).
    - Depth and shelves (Denis, 2026-12-16): depth 570 everywhere, shelves 470 everywhere
-     (570 - 470 - 18 solid back = 82 void); bin unit 505 inside (void 47). Oven base keeps its own
-     void so the appliance fits. Sink unit and ALL tall units: shelf 525 (void 27) (Denis, 2026-12-17).
+     (570 - 470 - 18 solid back = 82 void); bin unit shelf 520 (void 32). Oven base keeps its own
+     void so the appliance fits. ALL tall units: shelf 525 (sink 470) (void 27) (Denis, 2026-12-17).
    - L corners (base / wall / larder): door formulas from the Gallagher Corner Unit Calculator (Denis's own
      tool) in units.js (cornerCalc), with the carcass depth 570 (wall 300, void 20). Tall display: up to 1800 wide, 1-4 doors, glass or plain.
    hFixed: only the listed heights; dFixed: depth cannot be changed. */
@@ -34,8 +34,8 @@ window.UNITS = {
   hob:         Object.assign({}, BASE, {label:'Hob unit',               w:[150,1000,600], rvoid:82, dl:true,
                 note:'Hob unit = drawer unit sizes, with the hob shown on the worktop.'}),
   sink:        Object.assign({}, BASE, {label:'Sink unit',              w:[300,1000,600], rvoid:82, note:'Sink unit: bottom shelf 470. No solid back: a removable back panel 405 high (height − 315) and a removable shelf 300 deep, both on plastic clips; open niche above for the bowl, an aluminium bar at the top front instead of a top board.'}),
-  binUnit:     Object.assign({}, BASE, {label:'Bin unit',               w:[150,1000,600], rvoid:47,
-                note:'Pull-out bin: 505 inside depth (570 − 505 − 18 solid back = 47 void).'}),
+  binUnit:     Object.assign({}, BASE, {label:'Bin unit',               w:[150,1000,600], rvoid:32,
+                note:'Pull-out bin: shelf 520 (570 − 520 − 18 solid back = 32 void).'}),
   ovenBase:    Object.assign({}, BASE, {label:'Oven base',              w:[600,600,600], rvoid:12}),
   cornerBase:  Object.assign({}, BASE, {label:'Base corner unit (L)',   w:[850,1300,900], w2:[850,1300,900], w2Label:'Second width', rvoid:82, L:true, note:'Sizes from the Gallagher Corner Unit Calculator: 180° (crocodile) hinges, gutter between the doors (none, or door material fixed to the door on top).'}),
   blindCorner: Object.assign({}, BASE, {label:'Blind corner base unit', w:[800,1300,1000], w2:[300,700,495], w2Label:'Door width', rvoid:82, blind:true, fil:[0,150,40], pnl:[0,300,140]}),
