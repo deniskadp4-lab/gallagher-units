@@ -1,11 +1,12 @@
 import json
 OS={115,140,175,215,283,355,415,450,500,535,570,650,715,895,980,1060,1245}
 UF={115,140,175,283,355,450,495,570,645,715,825,895,980,1060,1245}
-SH={140,175,283,355,450,490,571,632,715,830,900,1060,1245,1430}
+# Springhill: standard front heights from the Springhill Assembled Catalogue 2027 (data/door_sizes.json)
+SH={140,175,283,310,315,345,355,448,450,490,495,500,571,640,715,775,845,900,1060,1215,1245,1400,1430}
 SUP=[('OS',OS),('Uform',UF),('Springhill',SH)]
 G=2.5;T=2.5
-uppers=[(h,) for h in [355,450,490,495,500,571,570,632,645,650,715,830,895,900,980]]+[(355,355),(450,450)]
-lowers=[(h,) for h in [283,355,450,490,495,500,570,571,632,645,650,715]]+[(175,355),(283,283),(140,355),(175,283),(355,283),(355,355),(140,283)]
+uppers=[(h,) for h in [355,448,450,490,495,500,571,570,640,645,650,715,775,845,895,900,980]]+[(355,355),(450,450)]
+lowers=[(h,) for h in [283,355,448,450,490,495,500,570,571,640,645,650,715]]+[(175,355),(283,283),(140,355),(175,283),(355,283),(355,355),(140,283)]
 apps={'Double 880':(880,'dbl',None),'Single 585':(585,'sgl',None),'585 + micro 380':(585,'sgl',380),'585 + micro 450':(585,'sgl',450),'880 + micro 380':(880,'dbl',380),'880 + micro 450':(880,'dbl',450)}
 out=[];seen=set()
 for H in [1965,2145,2150,2155]:
@@ -34,6 +35,7 @@ for H in [1965,2145,2150,2155]:
     if m:u['mic']={'k':'open','h':m}
     if fil:u['fil']={'h':round(fil,1),'at':'below'}
     out.append(u)
-json.dump(out,open('new_units2.json','w'),separators=(',',':'))
+import os
+json.dump(out,open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','data','oven_new_options.json'),'w'),separators=(',',':'))
 from collections import Counter
 print(len(out),Counter(u['nw'] for u in out),Counter((u['H'],'fil' in u) for u in out))

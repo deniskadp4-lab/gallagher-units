@@ -338,9 +338,9 @@ function cat3D(u){
   // keep the camera when only the mode changes; frame the unit when it is another unit or size
   const key = [u.t, u.W, u.W2, u.H, u.D, lift].join();
   if (key != catKey){
-    catKey = key; const big = Math.max(ex, ez, counter ? u.H : lift ? u.H + 600 : u.H - y0), asp = catCv.clientWidth && catCv.clientHeight ? catCv.clientWidth / catCv.clientHeight : 1.4, far = clamp(1.25 / asp, 1, 2.2);
+    catKey = key; const big = lift ? Math.max(ex, ez, u.H) + (counter ? 0 : 400) : Math.max(ex, ez, u.H - y0), asp = catCv.clientWidth && catCv.clientHeight ? catCv.clientWidth / catCv.clientHeight : 1.4, far = clamp(1.25 / asp, 1, 2.2);
     // from the front right: most single doors hang on the left, so they open out of the way
-    Object.assign(catView.cam, {yaw:L ? 0.78 : 0.45, pitch:0.28, dist:(big * 1.55 + 500) * far, target:[ex/2, counter ? lift + u.H/2 : lift ? lift + u.H/2 - 300 : (u.H + y0)/2, ez/2 + (L ? 0 : 150)]});
+    Object.assign(catView.cam, {yaw:L ? 0.78 : 0.45, pitch:0.28, dist:(big * 1.55 + 500) * far, target:[ex/2, lift ? lift + u.H/2 : (u.H + y0)/2, ez/2 + (L || lift ? 0 : 150)]});   // wall / bifold: the middle of the unit (Denis)
   }
   requestAnimationFrame(() => catView.render());
 }

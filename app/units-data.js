@@ -26,7 +26,8 @@ const BASE = {group:'Base units', layer:'base', d:[570,570,570], dFixed:true, h:
 const GOLA = {group:'Gola units', layer:'base', d:[570,570,570], dFixed:true, h:[755,755,755], hStd:[755], hFixed:true, gola:'h',
   note:'Gola (handleless): Springhill Gola grid, base 755 high, fronts 715 under the Gola channel. No handles. Profile colour follows the handle colour (Copper = Brass, Black = Graphite, Chrome = Aluminium).'};
 /* top box carcass heights: standard door heights 215-650 (OS Doors, Uform, Springhill) + 5 (2.5 top and bottom) */
-const TOPBOX_H = [...new Set([215,283,355,415,450,490,495,500,535,570,571,632,645,650].map(h => h + 5))];
+// door heights 215–650 of OS Doors / Uform / Springhill (Springhill from the 2027 catalogue: 632 dropped, 310 / 448 / 640 added)
+const TOPBOX_H = [...new Set([215,283,310,355,415,448,450,490,495,500,535,570,571,640,645,650].map(h => h + 5))].sort((a, b) => a - b);
 window.UNITS = {
   base:        Object.assign({}, BASE, {label:'Base unit',              w:[150,1000,600], rvoid:82}),
   drawer:      Object.assign({}, BASE, {label:'Drawer unit',            w:[150,1000,600], h:[360,720,720], hStd:[360,720], rvoid:82, dl:true,
