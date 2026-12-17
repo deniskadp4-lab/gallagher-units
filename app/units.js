@@ -430,7 +430,14 @@ function parts(u, S){
     }
     // shelves (fixed / loose on pins / on clips), the shelf-pin holes in both gables
     const p = shelfPlan(u);
-    p.sh.forEach(s => B(T, W - T, s.y, s.y + T, s.z0, s.z1, cc, 'carcass'));
+    // standard base / wall unit from 800 wide (two doors): a centre post 18 wide × 60 deep between bottom
+    // and top, flush with the front, closes the gap between the doors (Denis); shelves are notched round it
+    const post = (K == 'base' || K == 'wall') && W >= 800 ? [W/2 - 9, W/2 + 9, D - 60] : null;
+    if (post) B(post[0], post[1], T, H - T, post[2], D, cc, 'carcass');
+    p.sh.forEach(s => {
+      if (!post || s.z1 <= post[2]) return B(T, W - T, s.y, s.y + T, s.z0, s.z1, cc, 'carcass');
+      B(T, W - T, s.y, s.y + T, s.z0, post[2], cc, 'carcass');
+      B(T, post[0], s.y, s.y + T, post[2], s.z1, cc, 'carcass'); B(post[1], W - T, s.y, s.y + T, post[2], s.z1, cc, 'carcass'); });
     // room planner (S.lite): no shelf-pin holes / pins, too small to see there, keeps it quick
     if (!S.lite) p.holes.forEach(h => dot(h.d/2).forEach(([a, b]) => {
       B(T, T + 0.4, h.y - b, h.y + b, h.z - a, h.z + a, HOLE, 'hole');
