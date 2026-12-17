@@ -244,7 +244,7 @@ function fronts(u){
       add([{x:2, y:0, w:Math.max(0, px - G - 2), h:top, k:'blank', hp:'none'}]);
       if (pn > 0) add([{x:px, y:0, w:pn, h:top, k:'filler', hp:'none'}]);
       if (fl > 0) add([{x:Math.max(px, W - 2 - dw - RET_GAP - DT), y:0, w:DT, h:top, k:'ret', depth:fl, hp:'none'}]);
-      add([{x:W - 2 - dw, y:0, w:dw, h:top, k:'door', hp:'top', side:'L'}]); break; }
+      add([{x:W - 2 - dw, y:0, w:dw, h:top, k:'door', hp:'top', side:'R'}]); break; }   // hinged on the inner side (next to the panel), handle on the outer end (Denis)
     case 'cornerBase': case 'cornerWall': case 'cornerLarder': {
       // doors from the Corner Unit Calculator: hinged on the outer gables, they meet at the corner
       // one handle only (Denis): on the left door (leg B) or the right door (leg A); that door opens first
