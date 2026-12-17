@@ -123,7 +123,7 @@ function kindOf(b, shell, name){
 let MATS = null;
 function materials(){
   if (MATS) return MATS;
-  const T = textures(), P = o => new THREE.MeshPhysicalMaterial(Object.assign({vertexColors:true, metalness:0}, o));
+  const T = textures(), P = o => { ['clearcoat','clearcoatRoughness'].forEach(k => delete o[k]); return new THREE.MeshStandardMaterial(Object.assign({vertexColors:true, metalness:0}, o)); };   // Standard: fast on every PC and phone
   MATS = {
     paint:      P({roughness:0.5, clearcoat:0.25, clearcoatRoughness:0.45, map:T.wall}),          // satin painted fronts
     wood:       P({roughness:0.55, clearcoat:0.2, clearcoatRoughness:0.5, map:T.wood}),
@@ -174,7 +174,8 @@ class View3D {
     this.r = r;
     r.toneMapping = THREE.NeutralToneMapping;   // keeps door colours true to the catalogue, softens highlights
     r.toneMappingExposure = 1.02;
-    r.shadowMap.enabled = true; r.shadowMap.type = THREE.VSMShadowMap;      // soft shadows (soft shade under wall units)
+    r.shadowMap.enabled = true; r.shadowMap.type = COARSE ? THREE.PCFShadowMap : THREE.VSMShadowMap;   // soft shadows (soft shade under wall units)
+    r.shadowMap.autoUpdate = false; this.shadowDirty = true;   // shadows are worked out when the units change, not on every frame
     const sc = this.scene = new THREE.Scene();
     this.lines = new THREE.Scene();               // selection outlines, drawn on top after the picture
     this.camera = new THREE.PerspectiveCamera(45, 1, 50, 200000);
@@ -184,32 +185,23 @@ class View3D {
     sc.environmentIntensity = 0.2;
     sc.add(new THREE.HemisphereLight(0xfffaf2, 0xa89a86, 0.15));
     const sun = this.sun = new THREE.DirectionalLight(0xfff1e0, 1.6);
-    sun.castShadow = true; const ms = COARSE ? 2048 : 4096; sun.shadow.mapSize.set(ms, ms);
-    sun.shadow.bias = -0.0005; sun.shadow.normalBias = 2.5; sun.shadow.radius = 18; sun.shadow.blurSamples = 20;
+    sun.castShadow = true; const ms = COARSE ? 1024 : 2048; sun.shadow.mapSize.set(ms, ms);
+    sun.shadow.bias = -0.0005; sun.shadow.normalBias = 2.5; sun.shadow.radius = COARSE ? 3 : 14; sun.shadow.blurSamples = 10;
     sc.add(sun, sun.target);
     const fill = new THREE.DirectionalLight(0xf4f1ec, 0.45); fill.position.set(0.7, 0.45, 0.55); sc.add(fill);   // soft light from the right: sides are not black
     this.mats = materials();
     this.groups = {};
     this.cam = {yaw:-0.55, pitch:0.42, dist:7000, target:[2000, 900, 1500], fov:0.8};
     this.bg = [0.95, 0.94, 0.92];
-    // post-processing: multisampled picture → ambient occlusion → tone mapping
-    try {
-      const rt = new THREE.WebGLRenderTarget(1, 1, {type:THREE.HalfFloatType, samples:4});
-      const comp = this.comp = new EffectComposer(r, rt);
-      comp.addPass(new RenderPass(sc, this.camera));
-      const ao = this.ao = new GTAOPass(sc, this.camera, 1, 1);
-      ao.updateGtaoMaterial({radius:260, distanceExponent:1.4, thickness:120, scale:1.15, samples:COARSE ? 8 : 16, distanceFallOff:1});
-      ao.updatePdMaterial({lumaPhi:10, depthPhi:2, normalPhi:3, radius:6, rings:2, samples:COARSE ? 8 : 16});
-      ao.blendIntensity = 0.9;
-      comp.addPass(ao);
-      comp.addPass(new OutputPass());
-    } catch(err){ console.warn('3D: no ambient occlusion', err); this.comp = null; }
+    // ambient occlusion (soft dark in corners and gaps): computers only, drawn once the picture stops moving
+    this.aoOn = !COARSE; this.comp = null;
     View3D.all.push(this);   // for testing in the browser console
   }
   _put(name, obj, sceneOf){
     const old = this.groups[name];
     if (old){ old.scene.remove(old.obj); old.obj.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isLineSegments) o.material.dispose(); }); }
     sceneOf.add(obj);
+    if (sceneOf == this.scene) this.shadowDirty = true;
     return this.groups[name] = {obj, scene:sceneOf};
   }
   /* boxes: {x0,x1,y0,y1,z0,z1,c,tag} ; visible: function(eye) -> bool (room shell: floor and walls) */
@@ -263,7 +255,7 @@ class View3D {
     return [c.target[0] + c.dist*cp*Math.sin(c.yaw), c.target[1] + c.dist*Math.sin(c.pitch), c.target[2] + c.dist*cp*Math.cos(c.yaw)]; }
   /* size the canvas and point the camera */
   _sync(){
-    const cv = this.cv, r = this.r, dpr = Math.min(COARSE ? 1.5 : 2, window.devicePixelRatio || 1), w = Math.max(1, cv.clientWidth), h = Math.max(1, cv.clientHeight);
+    const cv = this.cv, r = this.r, dpr = Math.min(COARSE ? 1.25 : 1.5, window.devicePixelRatio || 1), w = Math.max(1, cv.clientWidth), h = Math.max(1, cv.clientHeight);
     if (this._w != w || this._h != h || this._d != dpr){
       this._w = w; this._h = h; this._d = dpr;
       r.setPixelRatio(dpr); r.setSize(w, h, false);
@@ -277,21 +269,55 @@ class View3D {
     return e;
   }
   matrix(){ this._sync(); return new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse).toArray(); }
+  /* Fast picture on every call (turning, dragging). When nothing has moved for a moment,
+     one finished picture: shadows brought up to date and, on computers, ambient occlusion. */
   render(){
-    const e = this._sync(), box = new THREE.Box3();
-    Object.values(this.groups).forEach(g => {
-      g.obj.visible = !!g.n && !(g.visible && !g.visible(e));
-      if (g.obj.visible && g.scene == this.scene) g.obj.children.forEach(m => box.union(m.geometry.boundingBox));
-    });
-    // fit the sun's shadow box around everything that is shown
-    if (!box.isEmpty()){
-      const c = box.getCenter(new THREE.Vector3()), R = Math.max(500, box.getSize(new THREE.Vector3()).length() / 2), sh = this.sun.shadow.camera;
-      this.sun.target.position.copy(c); this.sun.position.copy(c).addScaledVector(SUN, R * 2);
-      sh.left = sh.bottom = -R; sh.right = sh.top = R; sh.near = R * 0.5; sh.far = R * 3.5; sh.updateProjectionMatrix();
-      this.sun.target.updateMatrixWorld(); this.sun.updateMatrixWorld();
+    try { this._draw(false); }
+    catch(err){ console.error(err); }
+    clearTimeout(this._t);
+    this._t = setTimeout(() => { if (this.cv.isConnected && this.cv.clientWidth) try { this._draw(true); } catch(err){ console.error(err); this.aoOn = false; } }, 250);
+  }
+  _ao(){
+    if (!this.comp){
+      const rt = new THREE.WebGLRenderTarget(1, 1, {type:THREE.HalfFloatType, samples:4});
+      const comp = this.comp = new EffectComposer(this.r, rt);
+      comp.addPass(new RenderPass(this.scene, this.camera));
+      const ao = this.ao = new GTAOPass(this.scene, this.camera, 1, 1);
+      ao.updateGtaoMaterial({radius:260, distanceExponent:1.4, thickness:120, scale:1.15, samples:12, distanceFallOff:1});
+      ao.updatePdMaterial({lumaPhi:10, depthPhi:2, normalPhi:3, radius:6, rings:2, samples:12});
+      ao.blendIntensity = 0.9;
+      comp.addPass(ao); comp.addPass(new OutputPass());
+      this._w = 0;   // size it in _sync
     }
-    this.scene.background = new THREE.Color().setRGB(...this.bg, THREE.SRGBColorSpace);
-    if (this.comp) this.comp.render(); else this.r.render(this.scene, this.camera);
+    return this.comp;
+  }
+  _draw(fine){
+    if (fine && this.aoOn) this._ao();
+    const e = this._sync();
+    Object.values(this.groups).forEach(g => { g.obj.visible = !!g.n && !(g.visible && !g.visible(e)); });
+    // shadows: worked out again only when the units changed (and the first time)
+    if (this.shadowDirty && (fine || !this._shadowOnce)){
+      const box = new THREE.Box3();
+      Object.values(this.groups).forEach(g => { if (g.scene == this.scene && g.n) g.obj.children.forEach(m => box.union(m.geometry.boundingBox)); });
+      if (!box.isEmpty()){
+        const c = box.getCenter(new THREE.Vector3()), R = Math.max(500, box.getSize(new THREE.Vector3()).length() / 2), sh = this.sun.shadow.camera;
+        this.sun.target.position.copy(c); this.sun.position.copy(c).addScaledVector(SUN, R * 2);
+        sh.left = sh.bottom = -R; sh.right = sh.top = R; sh.near = R * 0.5; sh.far = R * 3.5; sh.updateProjectionMatrix();
+        this.sun.target.updateMatrixWorld(); this.sun.updateMatrixWorld();
+      }
+      this.r.shadowMap.needsUpdate = true; this.shadowDirty = false; this._shadowOnce = true;
+    }
+    this.scene.background = this._bg || (this._bg = new THREE.Color());
+    this._bg.setRGB(...this.bg, THREE.SRGBColorSpace);
+    if (fine && this.aoOn && this.comp){
+      const t0 = performance.now();
+      this.comp.render();
+      // a slow graphics card: no ambient occlusion on this computer from now on
+      // (the first one also builds the shaders: not counted)
+      this._aoN = (this._aoN || 0) + 1;
+      if (this._aoN > 1){ this.r.getContext().finish(); if (performance.now() - t0 > 250){ this.aoOn = false; console.warn('3D: ambient occlusion off (slow graphics)'); } }
+      if (false){ this.aoOn = false; console.warn('3D: ambient occlusion off (slow graphics)'); }
+    } else this.r.render(this.scene, this.camera);
     if (this.lines.children.some(l => l.visible && l.geometry.attributes.position.count)){
       this.r.autoClear = false; this.r.render(this.lines, this.camera); this.r.autoClear = true;
     }
