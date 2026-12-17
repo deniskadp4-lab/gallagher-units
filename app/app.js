@@ -9,7 +9,7 @@ const KEY = 'gkUnits1';
 /* ---------- state ---------- */
 const DEF = {
   tab:'units',
-  S:{style:'shaker', door:'sage', handleType:'bar', handle:'brass', worktop:'quartzW', carcass:'cambrian', wall:'cream', floor:'oak', wt:40, plinth:150, wallAuto:true, wallTop:2295},
+  S:{style:'shaker', door:'sage', handleType:'bar', handle:'brass', worktop:'quartzW', carcass:'vintage', wall:'cream', floor:'oak', wt:40, plinth:150, wallAuto:true, wallTop:2295},
   room:{L:4000, W:3000, H:2400},
   cat:{t:'base', sz:{}},
   units:null, sel:null, vm:'both', seq:1
@@ -879,8 +879,8 @@ function example(){
 if (st.units){ st.units = st.units.filter(u => UNITS[u.t]); st.units.forEach(fixSize); }
 if (!UNITS[st.cat.t]) st.cat.t = 'base';
 if (st.pal && !UNITS[st.pal]) st.pal = null;
-// carcass default is now Cambrian Oak (Denis, 2026-12-16): move older saved settings over once
-if (!S().cv3 || !GU.COLORS.carcass[S().carcass]){ S().carcass = 'cambrian'; S().cv3 = true; save(); }
+// carcass default is now Kronospan Grey Vintage Oak 5507 SN (Denis, 2026-12-17: the board Gallagher works with): move older saved settings over once
+if (!S().cv4 || !GU.COLORS.carcass[S().carcass]){ S().carcass = 'vintage'; S().cv3 = S().cv4 = true; save(); }
 Object.keys(st.cat.sz).forEach(t => { if (!UNITS[t]) delete st.cat.sz[t]; });
 renderTypes(); renderCat(); bindRoomInputs(); applyVM();
 if (st.units == null){ st.units = []; setTab(st.tab); example(); }

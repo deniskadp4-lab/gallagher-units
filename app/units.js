@@ -9,7 +9,7 @@ const COLORS = {
             ivory:['Ivory','#e8e1cf'], white:['White','#f1f0ec'], oak:['Oak','#b98a5a']},   // + Springhill colours below
   handle:  {brass:['Copper','#cc9575'], black:['Black','#1c1c1c'], chrome:['Chrome','#c4c8cc']},
   worktop: {quartzW:['White quartz','#ecebe6'], quartzG:['Grey quartz','#8d8f8c'], black:['Black granite','#2a2a2a'], oak:['Oak','#a8743f'], concrete:['Concrete','#b4b1aa']},
-  carcass: {cambrian:['Cambrian Oak','#c9a77c'], robson:['Robson Oak','#b38657'], white:['White','#f2f1ed'], grey:['Light grey','#cfcfcb']},
+  carcass: {vintage:['Grey Vintage Oak (Kronospan 5507 SN)','#98948a'], cambrian:['Cambrian Oak','#c9a77c'], robson:['Robson Oak','#b38657'], white:['White','#f2f1ed'], grey:['Light grey','#cfcfcb']},
   wall:    {cream:['Warm white','#efe9df'], grey:['Pale grey','#dcdcd8'], green:['Sage wall','#c9d1c2'], pink:['Plaster','#e6d3c6']},
   floor:   {oak:['Light oak','#cdb08a'], walnut:['Walnut','#7b5a3e'], tile:['Grey tile','#b9b8b3'], stone:['Limestone','#ddd4c4']}
 };
