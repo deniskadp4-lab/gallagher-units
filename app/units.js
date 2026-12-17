@@ -457,7 +457,9 @@ function parts(u, S){
       disc(12.5, e + 20, th, TB, 6);
       disc(22, e, e + 18, LC); for (let i = 0; i < 12; i++){ const a = i*Math.PI/6, x = cx + 23*Math.cos(a), z = cz + 23*Math.sin(a);
         B(x - 2, x + 2, e + 2, e + 16, z - 2, z + 2, LC, 'leg'); } };                             // toothed foot
-    const s = 40, zf = D - 100, zb = 70;          // centres: 20 from the gable + half the leg; front behind the plinth (D-78)
+    // centres: 20 from the gable + half the leg; front behind the plinth (D-78); back pair 20 inside the
+    // back edge of the bottom (it is only as deep as the shelf, Denis)
+    const s = 40, zf = D - 100, zb = rv + T + 40;
     const pair = (cx) => { leg(cx, zf); leg(cx, zb); };
     if (!L){ pair(s); pair(W - s); if (W >= 900) pair(W / 2); }
     else {
