@@ -418,16 +418,14 @@ function parts(u, S){
     // hob, oven base and sink units (Denis, photos 2026-12-17): no top board, one ribbed aluminium bar
     // at the front instead, held by a grey plastic bracket screwed to the inside of each gable
     if (RAILS){
-      const bar = z0 => { const z1 = z0 + BAR_W;
-        B(T, W - T, H - BAR_T, H, z0, z1, NICKEL, 'pin');
-        for (let r = 1; r < 6; r++){ const z = z0 + r*BAR_W/6; B(T + 2, W - T - 2, H, H + 0.3, z - 0.6, z + 0.6, '#a9adb0', 'pin'); }   // ribs
-        [[T, T + 12], [W - T - 12, W - T]].forEach(([a, b]) => {
-          B(a, b, H - BAR_T - 6, H, z0 - 4, z1 + 4, BRACKET, 'clip');                                   // holds the bar end
-          const g = a == T ? [T, T + 5] : [W - T - 5, W - T];
-          B(g[0], g[1], H - 62, H - BAR_T - 6, z0 + 2, z1 - 2, BRACKET, 'clip');                        // upright on the gable
-          B(g[0], g[1], H - BAR_T - 22, H - BAR_T - 6, z0 - 14, z1 + 14, BRACKET, 'clip'); });          // the wide top of the triangle
+      // the bar is 18 high (like a board) × 25 deep, flush with the gable fronts; a grey plastic end piece
+      // at each end goes onto two pins in the gable (Denis)
+      const bar = z0 => { const z1 = z0 + BAR_W, e = 6;
+        B(T + e, W - T - e, H - BAR_T, H, z0, z1, NICKEL, 'pin');
+        for (let r = 1; r < 5; r++){ const z = z0 + r*BAR_W/5; B(T + e, W - T - e, H - BAR_T - 0.3, H - BAR_T, z - 0.6, z + 0.6, '#a9adb0', 'pin'); }   // ribs underneath
+        B(T, T + e, H - BAR_T, H, z0, z1, BRACKET, 'clip'); B(W - T - e, W - T, H - BAR_T, H, z0, z1, BRACKET, 'clip');
       };
-      if (!def.gola) bar(D - BAR_W - 2);   // one bar, at the front only (Denis); Gola: the channel profile is the front rail
+      if (!def.gola) bar(D - BAR_W);   // one bar, at the front only (Denis); Gola: the channel profile is the front rail
     }
     // shelves (fixed / loose on pins / on clips), the shelf-pin holes in both gables
     const p = shelfPlan(u);
@@ -632,7 +630,7 @@ function shelvesOf(u){
    Returns {sh:[{y, z0, z1, k}], holes:[{y, z, d}], pins:[{y, z}]}; z from the back (0) to the front (D). */
 /* sink: front face of the removable back panel, from the back (clip holes 130 from the back) */
 const SINK_BACK = 130;
-const BAR_W = 30, BAR_T = 10, BRACKET = '#cfd1d0';   // aluminium top bar of hob / oven base / sink units (look, from Denis's photo)
+const BAR_W = 25, BAR_T = 18, BRACKET = '#cfd1d0';   // aluminium top bar of hob / oven base / sink units: 18 × 25 (Denis)
 function shelfPlan(u){
   const {H, D} = u, def = UNITS[u.t] || {}, rv = def.rvoid || 0, T = 18, SD = D - rv - T, zb = rv + T, K = kindOf(u);
   const out = {sh:[], holes:[], pins:[]};
