@@ -48,7 +48,7 @@ function catSize(t){
   if (d.doorSel) o.doors = s.doors;
   if (d.ff) o.ff = s.ff ?? '70';
   if (d.dl) o.dl = s.dl;
-  if (d.L){ o.gut = s.gut ?? 'wood'; o.over = s.over ?? 'A'; o.hinge = s.hinge ?? 180; o.dir = s.dir ?? 'unit'; o.DA = s.DA; o.DB = s.DB; }
+  if (d.L){ o.gut = s.gut ?? 'wood'; o.over = s.over ?? 'A'; o.hinge = s.hinge ?? 180; o.dir = s.dir ?? 'unit'; o.hd = s.hd; o.DA = s.DA; o.DB = s.DB; }
   if (d.nd){ o.nd = s.nd; o.gl = s.gl ?? d.gl[2]; }
   return fixSize(o);
 }
@@ -198,6 +198,7 @@ function sizeControls(t, sz, scope){
     h += `
       <label class="f">Gutter</label><div class="chips">${opt('gut', [['none','No gutter'],['wood','Wood (door material)']], sz.gut)}</div>
       <label class="f">Which door is on top</label><div class="chips">${opt('over', [['A','Door A on top'],['B','Door B on top']], sz.over)}</div>
+      <label class="f">Handle (one only — that door opens first)</label><div class="chips">${opt('hd', [['L','Left door'],['R','Right door']], GU.cornerHandle(sz))}</div>
       <label class="f">Hinges (opening angle)</label><div class="chips">${opt('hinge', [[110,'110° standard'],[155,'155°'],[180,'180° (crocodile)']], sz.hinge)}</div>`;
   }
   if (d.nd){
@@ -241,7 +242,7 @@ function bindSize(root, scope, get, set){
     if (f == 'dir'){ el.onclick = () => { const g = get(), v = el.dataset.v; if (v == g.dir) return;
       if (v == 'door'){ const c = GU.cornerCalc(g); set('DA', c.DA); set('DB', c.DB); } set('dir', v); }; return; }
     if (f == 'ff'){ el.onclick = () => set('ff', el.dataset.v); return; }
-    if (f == 'gut' || f == 'over'){ el.onclick = () => set(f, el.dataset.v); return; }
+    if (f == 'gut' || f == 'over' || f == 'hd'){ el.onclick = () => set(f, el.dataset.v); return; }
     if (f == 'hinge'){ el.onclick = () => set(f, +el.dataset.v); return; }
     const apply = v => { const d = UNITS[get().t], r = f == 'W2' ? d.w2 : d[f] || d[f.toLowerCase()]; v = Math.round(clamp(v === '' || isNaN(+v) ? r[2] : +v, r[0], r[1])); set(f, v); };
     if (el.tagName == 'BUTTON') el.onclick = () => apply(el.dataset.v);

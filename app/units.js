@@ -121,6 +121,14 @@ function cornerCalc(u){
   work.push(`Hinges: ${hg == 180 ? '180° (crocodile)' : hg + '°'}.`);
   return {DA, DB, Dh, run, wood:o.wood, inD, work};
 }
+/* corner units have one handle: 'L' = left door (leg B), 'R' = right door (leg A); default the door on top */
+const cornerHandle = u => u.hd == 'L' || u.hd == 'R' ? u.hd : (u.over == 'B' ? 'L' : 'R');
+/* corner doors open to the hinge angle (110 / 155 / 180), turning on the outer gable: rotation about a vertical axis */
+function hingeRot(face, u){
+  // pivot just in front of the door face (like a crocodile hinge): at 180° the door lies flat in front of the next door
+  const a = (face == 'B' ? (u.W2 || u.W) : u.W) - CV.e, D = u.D + DT + 1, ang = (u.hinge || 180) * Math.PI / 180;
+  return face == 'B' ? {px:D, pz:a, a:ang} : {px:a, pz:D, a:-ang};
+}
 /* the leg width that gives this door (type a door, the unit follows) */
 function cornerLeg(u, leg, door){ const o = cornerOff(u); return door + u.D + (leg == 'A' ? o.A : o.B) + CV.e; }
 /* tall display: chosen number of doors, or by width */
@@ -156,7 +164,7 @@ function golaFronts(u){
       out.push({x:2, y:0, w:W-4, h:110, k:'filler', hp:'none', face:'A', blind:1});
     } else put(across(2, W-2, 0, T, 'door', 'none', nDoors(W)));
   } else if (g == 'w'){
-    put(across(2, W-2, 0, H - G, 'door', 'none', nDoors(W)));
+    put(across(2, W-2, G, H - 2*G, 'door', 'none', nDoors(W)));
     ch(0, -20, W, 20, -27, 0);                           // Gola Wall profile (19.6 × 27) under the unit
   } else {
     const fr = doorsOf(u) ? tallDoorFronts(u) : across(2, W-2, 0, H - G, 'door', 'none', 1);
@@ -167,7 +175,7 @@ function golaFronts(u){
 }
 
 function fronts(u){
-  const {W, H, D} = u, t = kindOf(u), W2 = u.W2 || W, top = H - G, out = [];
+  const {W, H, D} = u, t = kindOf(u), W2 = u.W2 || W, top = H - 2*G, out = [];   // fronts: bottom flush, 5 mm gap at the top (Denis): 720 → 715, 575 → 570, 900 → 895
   if ((UNITS[u.t] || {}).gola) return golaFronts(u);
   const add = (list, face='A') => list.forEach(f => out.push(Object.assign(f, {face})));
   switch (t){
@@ -182,9 +190,9 @@ function fronts(u){
       add(across(2, W-2, ob, ov, 'oven', 'none', 1));
       add([{x:2, y:0, w:W-4, h:BLIND, k:'filler', hp:'none', blind:1}]); break; }   // 110 blind panel under the oven (Denis): no handle, not a drawer
     case 'wall': case 'shallowWall':
-      add(across(2, W-2, 0, top, 'door', 'bottom', nDoors(W))); break;
+      add(across(2, W-2, G, top, 'door', 'bottom', nDoors(W))); break;   // wall units: door in the middle, 2.5 top and bottom (Denis)
     case 'topBox':
-      add(across(2, W-2, 0, top, 'lift', 'lift', nDoors(W))); break;
+      add(across(2, W-2, G, top, 'lift', 'lift', nDoors(W))); break;
     case 'amFridge': {
       // free-standing fridge freezer: freezer door left, fridge door right, steel
       const lw = Math.round((W - 4 - G) * .42);
@@ -238,9 +246,10 @@ function fronts(u){
       add([{x:W - 2 - dw, y:0, w:dw, h:top, k:'door', hp:'top', side:'L'}]); break; }
     case 'cornerBase': case 'cornerWall': case 'cornerLarder': {
       // doors from the Corner Unit Calculator: hinged on the outer gables, they meet at the corner
-      const hp = t == 'cornerBase' ? 'top' : t == 'cornerWall' ? 'bottom' : 'mid', c = cornerCalc(u), y = CV.gb;
-      add([{x:W - CV.e - c.DA, y, w:c.DA, h:c.Dh, k:'door', hp, side:'L'}], 'A');
-      add([{x:W2 - CV.e - c.DB, y, w:c.DB, h:c.Dh, k:'door', hp, side:'L'}], 'B');
+      // one handle only (Denis): on the left door (leg B) or the right door (leg A); that door opens first
+      const hp = t == 'cornerBase' ? 'top' : t == 'cornerWall' ? 'bottom' : 'mid', c = cornerCalc(u), y = CV.gb, hd = cornerHandle(u);
+      add([{x:W - CV.e - c.DA, y, w:c.DA, h:c.Dh, k:'door', hp:hd == 'R' ? hp : 'none', side:'L'}], 'A');
+      add([{x:W2 - CV.e - c.DB, y, w:c.DB, h:c.Dh, k:'door', hp:hd == 'L' ? hp : 'none', side:'L'}], 'B');
       if (c.wood){
         // L of door material on the end of the door on top: a face in its line + a return in the other door's line
         const f = c.run;
@@ -350,7 +359,7 @@ function parts(u, S){
   S = finishOf(u, S);
   const def = UNITS[u.t], K = kindOf(u), {W, H, D} = u, W2 = u.W2 || W, out = [];
   const C = {door:COLORS.door[S.door][1], handle:COLORS.handle[S.handle][1], top:COLORS.worktop[S.worktop][1], carc:COLORS.carcass[S.carcass][1]};
-  const B = (x0,x1,y0,y1,z0,z1,c,tag) => out.push({x0:Math.min(x0,x1),x1:Math.max(x0,x1),y0,y1,z0:Math.min(z0,z1),z1:Math.max(z0,z1),c,tag});
+  const B = (x0,x1,y0,y1,z0,z1,c,tag) => { const o = {x0:Math.min(x0,x1),x1:Math.max(x0,x1),y0,y1,z0:Math.min(z0,z1),z1:Math.max(z0,z1),c,tag}; out.push(o); return o; };
   const onFloor = def.layer == 'base' || def.layer == 'tall', L = !!def.L;
   /* carcass: solid when closed. Open or without fronts it is built the Gallagher way:
      gables full height and full depth, top / bottom / shelves inside the gables,
@@ -498,8 +507,10 @@ function frontBoxes(f, u, S, C, B){
   const D = u.D;
   // map (a along the face, b height, c out of the face) to a local box
   const put = (a0,a1,b0,b1,c0,c1,col,tag) => f.face=='A' ? B(a0,a1,b0,b1,D+c0,D+c1,col,tag) : B(D+c0,D+c1,b0,b1,a0,a1,col,tag);
-  const om = S.open ? openMap(f, u) : null;
-  const box = om ? (a0,a1,b0,b1,c0,c1,col,tag) => { const r = om(a0,a1,b0,b1,c0,c1); put(r[0],r[1],r[2],r[3],r[4],r[5],col,tag); } : put;
+  const hr = S.open && UNITS[u.t].L && (f.k == 'door' || f.gut) ? hingeRot(f.face, u) : null;
+  const om = S.open && !hr ? openMap(f, u) : null;
+  const box = hr ? (...q) => { const o = put(...q); if (o) o.rot = hr; }
+    : om ? (a0,a1,b0,b1,c0,c1,col,tag) => { const r = om(a0,a1,b0,b1,c0,c1); put(r[0],r[1],r[2],r[3],r[4],r[5],col,tag); } : put;
   const {x, y, w, h} = f;
   if ((om || S.bare) && f.k == 'drw'){
     // the drawer box behind the front (pulled out when open)
@@ -528,7 +539,7 @@ function frontBoxes(f, u, S, C, B){
   }
   if (f.k == 'blank'){ box(x, x+w, y, y+h, 0, DT, C.carc, 'front'); return; }
   if (f.k == 'gola'){ box(x, x+w, y, y+h, f.c0, f.c1, golaColour(S), 'front'); return; }
-  if (f.gut && S.open) return;   // the wood gutter is fixed to the door on top: it goes with it
+  // the wood gutter is fixed to the door on top: it turns with it (hr)
   if (f.k == 'filler'){ box(x, x+w, y, y+h, 0, DT, C.door, 'front'); return; }
   if (f.k == 'ret'){ box(x, x+DT, y, y+h, DT, DT + f.depth, C.door, 'front'); return; }   // return of the L filler
   if (f.k == 'app'){ appRects(f.sub, x, y, w, h).forEach(q => box(q.a0, q.a1, q.b0, q.b1, q.z0, q.z1, q.c, q.tag)); return; }
@@ -596,7 +607,9 @@ function toWorld(u, lx, lz){
 function worldBoxes(u, S){
   return parts(u, S).map(p => {
     const a = toWorld(u, p.x0, p.z0), b = toWorld(u, p.x1, p.z1);
-    return {x0:Math.min(a[0],b[0]), x1:Math.max(a[0],b[0]), z0:Math.min(a[1],b[1]), z1:Math.max(a[1],b[1]), y0:p.y0 + u.elev, y1:p.y1 + u.elev, c:p.c, tag:p.tag};
+    const o = {x0:Math.min(a[0],b[0]), x1:Math.max(a[0],b[0]), z0:Math.min(a[1],b[1]), z1:Math.max(a[1],b[1]), y0:p.y0 + u.elev, y1:p.y1 + u.elev, c:p.c, tag:p.tag};
+    if (p.rot){ const q = toWorld(u, p.rot.px, p.rot.pz); o.rot = {px:q[0], pz:q[1], a:p.rot.a}; }   // toWorld turns by 90° steps: the angle stays
+    return o;
   });
 }
 /* world footprint rectangles of the carcass (2 for L units) */
@@ -688,5 +701,5 @@ const mm = v => String(Math.round(v * 10) / 10);
 function dimVL(x, y0, y1, t){ return `<path d="M${x} ${y0}V${y1}M${x-10} ${y0}H${x+10}M${x-10} ${y1}H${x+10}" stroke="var(--mute)" stroke-width="1.5" opacity=".8"/><text x="${x-12}" y="${(y0+y1)/2+10}" text-anchor="end" font-size="28" fill="var(--mute)">${t}</text>`; }
 function dimV(x, y0, y1, t, small){ return `<path d="M${x} ${y0}V${y1}M${x-14} ${y0}H${x+14}M${x-14} ${y1}H${x+14}" stroke="var(--mute)" stroke-width="2"/><text x="${x+16}" y="${(y0+y1)/2+14}" font-size="${small?30:40}" font-weight="${small?400:600}" fill="${small?'var(--mute)':'var(--ink)'}">${t}</text>`; }
 
-window.GU = {G, DT, COLORS, RANGES, GOLA_C, kindOf, drawerSets, drawerSet, drawerSetLabel, zoneOf, finishOf, fronts, parts, worldBoxes, footprint, bbox, extents, toWorld, elevationSVG, ovenOf, ovenKind, ovenLabel, doorOptions, doorsOf, ffOf, doorKey, doorLabel, cornerCalc, cornerLeg, CV, displayDoors};
+window.GU = {G, DT, COLORS, RANGES, GOLA_C, kindOf, drawerSets, drawerSet, drawerSetLabel, zoneOf, finishOf, fronts, parts, worldBoxes, footprint, bbox, extents, toWorld, elevationSVG, ovenOf, ovenKind, ovenLabel, doorOptions, doorsOf, ffOf, cornerHandle, doorKey, doorLabel, cornerCalc, cornerLeg, CV, displayDoors};
 })();

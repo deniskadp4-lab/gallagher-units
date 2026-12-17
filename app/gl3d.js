@@ -232,6 +232,7 @@ class View3D {
         for (let i = 0; i < 3; i++) col[i] /= avg;                       // the texture darkens a little: keep the catalogue colour on average
         const dims = [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0], c = round ? Math.min(2, Math.min(...dims) / 3) : 0;
         // a different piece of the texture for every board, the same every time it is drawn
+        const r = b.rot ? {px:b.rot.px, pz:b.rot.pz, c:Math.cos(b.rot.a), s:Math.sin(b.rot.a)} : null;
         const h = Math.abs(Math.sin(b.x0*12.9898 + b.y0*78.233 + b.z0*37.719) * 43758.5453), du = h % 1, dv = (h * 7.13) % 1;
         tpl.forEach(v => {
           const nn = v.n, ax = nn[0] ? [2, 1] : nn[1] ? [0, 2] : [0, 1];   // the two axes of this face
@@ -239,7 +240,12 @@ class View3D {
           const uv = grain && dims[ax[1]] > dims[ax[0]] ? [ax[1], ax[0]] : ax;
           for (let k = 0; k < 3; k++) P[o+k] = v.sel[k] ? hi[k] - v.ins[k]*c : lo[k] + v.ins[k]*c;
           U[q++] = P[o+uv[0]] / sz + (shell ? 0 : du); U[q++] = P[o+uv[1]] / sz + (shell ? 0 : dv);
-          N.set(nn, o); C.set(col, o); o += 3;
+          if (r){   // a door opened to its hinge angle: turn about the vertical hinge axis
+            const dx = P[o] - r.px, dz = P[o+2] - r.pz;
+            P[o] = r.px + dx*r.c - dz*r.s; P[o+2] = r.pz + dx*r.s + dz*r.c;
+            N[o] = nn[0]*r.c - nn[2]*r.s; N[o+1] = nn[1]; N[o+2] = nn[0]*r.s + nn[2]*r.c;
+          } else N.set(nn, o);
+          C.set(col, o); o += 3;
         });
       });
       const g = new THREE.BufferGeometry();
