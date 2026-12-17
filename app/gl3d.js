@@ -112,7 +112,9 @@ function kindOf(b, shell, name){
   if (c == '#5d6f70') return t == 'glass' ? 'glass' : 'darkGlass';
   if (c == '#cfdcdf' || c == '#dfe7ea') return 'glass';
   if (c == '#17191b' || c == '#202224') return 'blackGlass';
+  if (t == 'hole') return 'hole';
   if (t == 'hob' || t == 'leg') return 'matteBlack';
+  if (t == 'pin' || t == 'hinge') return 'steel';
   if (t == 'handle' || t == 'tap' || t == 'sink' || isMetal(c)) return c == '#1c1c1c' ? 'blackMetal' : c == '#6e7377' ? 'darkMetal' : 'metal';
   if (t == 'app') return c == '#2b2d2f' ? 'darkMetal' : 'enamel';
   if (t == 'top') return isWood(c) ? 'woodTop' : c == '#b4b1aa' ? 'concrete' : 'stone';
@@ -136,6 +138,8 @@ function materials(){
     blackMetal: P({metalness:0.6, roughness:0.42}),
     darkMetal:  P({metalness:0.7, roughness:0.38}),
     matteBlack: P({roughness:0.6}),
+    hole:       P({roughness:0.95}),                       // shelf-pin holes: flat dark dots
+    steel:      P({metalness:0.35, roughness:0.38}),       // hinges, shelf pins: nickel-plated steel, light
     blackGlass: P({roughness:0.06, clearcoat:1, clearcoatRoughness:0.03}),
     enamel:     P({roughness:0.28, clearcoat:0.5, clearcoatRoughness:0.2}),
     glass:      P({roughness:0.04, transparent:true, opacity:0.28, depthWrite:false, clearcoat:1, clearcoatRoughness:0.02}),
@@ -211,6 +215,13 @@ class View3D {
     this.aoOn = !COARSE; this.comp = null;
     View3D.all.push(this);   // for testing in the browser console
   }
+  /* finer picture for a view that shows one unit (the Units page): sharper (more pixels, also on
+     ordinary screens), bigger shadow map, ambient occlusion also on phones (switched off again if slow) */
+  setHQ(){
+    this.hq = true; this.aoOn = true; this._w = 0;
+    const s = COARSE ? 2048 : 4096, sh = this.sun.shadow; sh.mapSize.set(s, s); sh.radius = COARSE ? 4 : 10;
+    if (sh.map){ sh.map.dispose(); sh.map = null; } this.shadowDirty = true; this._shadowOnce = false;
+  }
   _put(name, obj, sceneOf){
     const old = this.groups[name];
     if (old){ old.scene.remove(old.obj); old.obj.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isLineSegments) o.material.dispose(); }); }
@@ -225,7 +236,7 @@ class View3D {
     const grp = new THREE.Group(); let total = 0;
     Object.entries(by).forEach(([k, list]) => {
       const mat = M[k], sz = M.scale[k] || 1000, avg = mat.map ? mat.map.userData.avg : 1, grain = k == 'wood' || k == 'woodCarc' || k == 'woodTop';
-      const round = !shell && !mat.transparent, tpl = round ? RB : FLAT;
+      const round = !shell && !mat.transparent && k != 'hole', tpl = round ? RB : FLAT;
       const n = list.length * tpl.length, P = new Float32Array(n*3), N = new Float32Array(n*3), C = new Float32Array(n*3), U = new Float32Array(n*2); let o = 0, q = 0;
       list.forEach(b => {
         const col = b.rgb ? lin(b.rgb, 1) : lin(hexRGB(b.c)), lo = [b.x0, b.y0, b.z0], hi = [b.x1, b.y1, b.z1];
@@ -285,7 +296,7 @@ class View3D {
     return [c.target[0] + c.dist*cp*Math.sin(c.yaw), c.target[1] + c.dist*Math.sin(c.pitch), c.target[2] + c.dist*cp*Math.cos(c.yaw)]; }
   /* size the canvas and point the camera */
   _sync(){
-    const cv = this.cv, r = this.r, dpr = this._pr || Math.min(COARSE ? 1.25 : 1.5, window.devicePixelRatio || 1), w = Math.max(1, cv.clientWidth), h = Math.max(1, cv.clientHeight);
+    const cv = this.cv, r = this.r, dpr = this._pr || (this.hq ? Math.min(2, Math.max(COARSE ? 1 : 1.75, window.devicePixelRatio || 1)) : Math.min(COARSE ? 1.25 : 1.5, window.devicePixelRatio || 1)), w = Math.max(1, cv.clientWidth), h = Math.max(1, cv.clientHeight);
     if (this._w != w || this._h != h || this._d != dpr){
       this._w = w; this._h = h; this._d = dpr;
       r.setPixelRatio(dpr); r.setSize(w, h, false);

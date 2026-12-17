@@ -263,6 +263,7 @@ function renderCat(){
       <tr><td>Height</td><td>${sz.H} mm</td></tr><tr><td>Depth</td><td>${sz.D} mm</td></tr>
       ${d.layer == 'floor' ? '' : `<tr><td>Solid back</td><td>18 mm, same board as carcass</td></tr>`}
       <tr><td>Rear void</td><td>${d.rvoid} mm</td></tr><tr><td>Shelf depth</td><td>${shelf} mm</td></tr>
+      ${GU.shelfInfo(u) ? `<tr><td>Shelves</td><td>${esc(GU.shelfInfo(u))}</td></tr>` : ''}
       ${d.layer == 'base' || d.layer == 'tall' ? `<tr><td>On legs / plinth</td><td>${S().plinth} mm</td></tr>` : ''}
       ${d.layer == 'floor' ? `<tr><td>Stands on</td><td>the floor, own feet (no plinth)</td></tr>` : ''}
       ${d.layer == 'counter' ? `<tr><td>Stands on</td><td>the worktop (no plinth)</td></tr>` : ''}
@@ -289,7 +290,7 @@ let catView = null, catCv = null, catKey = '';
 function cat3D(u){
   if (!catCv){
     catCv = document.createElement('canvas');
-    try { catView = new GL3D.View3D(catCv); } catch(err){ console.error(err); catView = null; }
+    try { catView = new GL3D.View3D(catCv); catView.setHQ(); } catch(err){ console.error(err); catView = null; }
     if (catView) bindCat3D();
   }
   if (!catView){ $('catDraw').innerHTML = '<p class="hint">3D is not available on this computer (WebGL is off).</p>'; return; }

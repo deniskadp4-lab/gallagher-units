@@ -384,15 +384,34 @@ function parts(u, S){
     B(0, W - T, 0, H, rv, rv + T, back, 'carcass'); B(rv, rv + T, 0, H, rv + T, W2 - T, back, 'carcass');
     const lay = (y0, y1, z1) => { B(0, W - T, y0, y1, rv + T, z1, cc, 'carcass'); B(rv + T, z1, y0, y1, z1, W2 - T, cc, 'carcass'); };
     lay(0, T, D); lay(H - T, H, D);
-    const ns = H > 1200 ? Math.max(1, Math.round(H/380) - 1) : 1;
-    for (let i = 1; i <= ns; i++){ const y = H*i/(ns+1) - 9; lay(y, y + T, D - 2); }
+    if (K == 'cornerLarder'){
+      const ns = Math.max(1, Math.round(H/380) - 1);
+      for (let i = 1; i <= ns; i++){ const y = H*i/(ns+1) - 9; lay(y, y + T, D - 2); }
+    } else {
+      // corner shelf on pins, the holes in both outer gables (standard gables)
+      const p = shelfPlan(u);
+      p.sh.forEach(s => lay(s.y, s.y + T, D - 2));
+      p.holes.forEach(h => dot(h.d/2).forEach(([a, b]) => {
+        B(W - T - 0.4, W - T, h.y - b, h.y + b, h.z - a, h.z + a, HOLE, 'hole');
+        B(h.z - a, h.z + a, h.y - b, h.y + b, W2 - T - 0.4, W2 - T, HOLE, 'hole'); }));
+      p.pins.forEach(q => { B(W - T - 12, W - T, q.y - 2.5, q.y + 3.5, q.z - 2.5, q.z + 2.5, PIN, 'pin');
+        B(q.z - 2.5, q.z + 2.5, q.y - 2.5, q.y + 3.5, W2 - T - 12, W2 - T, PIN, 'pin'); });
+    }
   } else {
     B(0, T, 0, H, 0, D, cc, 'carcass'); B(W - T, W, 0, H, 0, D, cc, 'carcass');
     // the bifold unit stands on the worktop with no bottom: the worktop is its floor
     if (u.t != 'tallDisplay') B(T, W - T, 0, T, 0, D, cc, 'carcass');
     B(T, W - T, H - T, H, 0, D, cc, 'carcass');
     B(T, W - T, u.t == 'tallDisplay' ? 0 : T, H - T, rv, rv + T, back, 'carcass');
-    shelvesOf(u).forEach(y => B(T, W - T, y, y + T, rv + T, D - 2, cc, 'carcass'));
+    // shelves (fixed / loose on pins / on clips), the shelf-pin holes in both gables
+    const p = shelfPlan(u);
+    p.sh.forEach(s => B(T, W - T, s.y, s.y + T, s.z0, s.z1, cc, 'carcass'));
+    p.holes.forEach(h => dot(h.d/2).forEach(([a, b]) => {
+      B(T, T + 0.4, h.y - b, h.y + b, h.z - a, h.z + a, HOLE, 'hole');
+      B(W - T - 0.4, W - T, h.y - b, h.y + b, h.z - a, h.z + a, HOLE, 'hole'); }));
+    p.pins.forEach(q => { const c = q.clip ? CLIP : PIN, l = q.clip ? 16 : 12;
+      B(T, T + l, q.y - 2.5, q.y + 3.5 + (q.clip ? 1.5 : 0), q.z - (q.clip ? 6 : 2.5), q.z + (q.clip ? 6 : 2.5), c, q.clip ? 'clip' : 'pin');
+      B(W - T - l, W - T, q.y - 2.5, q.y + 3.5 + (q.clip ? 1.5 : 0), q.z - (q.clip ? 6 : 2.5), q.z + (q.clip ? 6 : 2.5), c, q.clip ? 'clip' : 'pin'); });
     inner(u, S, B, rv + T);
   }
   // legs behind the plinth (Denis 2026-12-17): black adjustable Ø40, 20 from the gables,
@@ -445,6 +464,36 @@ function parts(u, S){
 function shade(hex, k){ const c = GL3D_RGB(hex).map(v => Math.round(Math.min(255, v*255*k)).toString(16).padStart(2, '0')); return '#' + c.join(''); }
 function GL3D_RGB(h){ h = h.replace('#',''); return [0,2,4].map(i => parseInt(h.slice(i, i+2), 16)/255); }
 const GLASS2 = '#cfdcdf', WHITE = '#f4f5f4';
+/* a round hole drawn flat on the gable face: a cross and a square (near round) */
+const dot = r => [[r, r*.42], [r*.42, r], [r*.72, r*.72]];
+const HOLE = '#141516', PIN = '#b9bcbf', CLIP = '#efefec', NICKEL = '#c9ccce';   // shelf-pin hole, pin, plastic clip, hinge steel
+
+/* Hinges (look only), Blum CLIP top style: Ø35 cup bored 22.5 in from the door edge, the arm clipped
+   onto a mounting plate on the gable, plate screws 32 apart on the 37 line from the front
+   (Gallagher gable drilling: plates 114.3 from the door ends). Number by door height, as Blum
+   recommends: up to 900 → 2, 1600 → 3, 2000 → 4, more → 5. Drawn only when the carcass is seen
+   inside (doors open / no fronts): the plate and arm stay on the gable, the cup goes with the door. */
+function hingeYs(f){
+  const n = f.h <= 900 ? 2 : f.h <= 1600 ? 3 : f.h <= 2000 ? 4 : 5, a = f.y + 114.3, b = f.y + f.h - 114.3, out = [];
+  for (let i = 0; i < n; i++) out.push(a + (b - a) * i / (n - 1));
+  return out;
+}
+function hingeBoxes(f, u, put, box){
+  const len = f.face == 'B' ? (u.W2 || u.W) : u.W, T = 18, right = f.side == 'L';     // side = handle side: hinged on the other edge
+  const edge = right ? f.x + f.w : f.x, dir = right ? -1 : 1;
+  const am = right ? (edge >= len - 20 ? len - T : edge) : (edge <= 20 ? T : edge);  // gable inner face (or a post)
+  const cx = edge + dir * 22.5, A = (p, q) => [am + dir*p, am + dir*q].sort((s, t) => s - t);
+  hingeYs(f).forEach(y => {
+    const [p0, p1] = A(0, 9), [r0, r1] = A(9, 21);
+    put(p0, p1, y - 24, y + 24, -46, -28, NICKEL, 'hinge');            // mounting plate (cruciform, 2 screws 32 apart)
+    put(...A(0, 6), y - 8, y + 8, -56, -18, NICKEL, 'hinge');           // its wings
+    put(r0, r1, y - 8.5, y + 8.5, -68, -3, NICKEL, 'hinge');            // hinge arm
+    if (!box) return;
+    // cup in the door (flange on the back of the door), a near-round Ø35 from three boxes
+    [[17.5, 12], [14.5, 14.5], [12, 17.5]].forEach(([w, h]) => box(cx - w, cx + w, y - h, y + h, -1.5, 0, NICKEL, 'hinge'));
+    box(...[cx, cx + dir*15].sort((s, t) => s - t), y - 8.5, y + 8.5, -11, -1.5, NICKEL, 'hinge');   // knuckle on the cup, towards the arm
+  });
+}
 
 /* integrated fridge freezer (70/30 or 50/50, typical model: 1772 × 540 × 545, niche 1780 × 560 × 550, 2026 specs) */
 const FRIDGE = {h:1772, w:540, d:545, niche:1780};
@@ -503,6 +552,59 @@ function shelvesOf(u){
   return out;
 }
 
+/* Shelves and shelf-pin holes, from Denis's own cutting / drilling data (real workshop jobs):
+   - shelf depth SD = depth − rear void − 18 (back); a loose shelf sits against the back and is
+     shallower: SD − 85 on a deep carcass, SD − 20 on a shallow one (tall larder SD − 65, bifold SD − 68).
+   - base unit (+ blind corner, base corner): 1 loose shelf; pin holes Ø5 in groups of 3, 96 apart
+     (System 32), group centre 348 up on a 720 gable (keeps its proportion), rows 135 and 420 from the front.
+   - wall unit (+ shallow, wall corner): holes at H/3, H/2, 2H/3, rows 53 from the back and 50 from the front;
+     2 loose shelves (on H/3 and 2H/3), the wall corner 1 (H/2).
+   - sink: no pins, one fixed shelf 300 deep on plastic clips (Ø3 holes), 295 up, 115 back from the front.
+   - tall larder: 3 fixed (bottom, top, one in the middle) + 4 loose shelves, holes in groups of 5, 32 apart.
+   A loose shelf rests on its pins: shelf bottom = hole centre + 3.5.
+   Returns {sh:[{y, z0, z1, k}], holes:[{y, z, d}], pins:[{y, z}]}; z from the back (0) to the front (D). */
+function shelfPlan(u){
+  const {H, D} = u, def = UNITS[u.t] || {}, rv = def.rvoid || 0, T = 18, SD = D - rv - T, zb = rv + T, K = kindOf(u);
+  const out = {sh:[], holes:[], pins:[]};
+  const deep = D >= 450, rows = deep ? [D - 135, D - 420] : [53, D - 50];
+  const loose = (pin, depth) => { out.sh.push({y:pin + 3.5, z0:zb, z1:zb + depth, k:'adj'}); rows.forEach(z => out.pins.push({y:pin, z})); };
+  const group = (c, n, sp) => { for (let j = 0; j < n; j++) rows.forEach(z => out.holes.push({y:c + (j - (n - 1)/2) * sp, z, d:5})); };
+  const LS = SD - (SD >= 450 ? 85 : 20);
+  switch (K){
+    case 'base': case 'blindCorner': case 'cornerBase': {
+      const mid = 348 * H / 720; group(mid, 3, 96);
+      loose(mid, def.L ? SD : LS); break; }          // corner shelves are the L shape, full arm
+    case 'wall': case 'shallowWall': case 'cornerWall': {
+      [H/3, H/2, 2*H/3].forEach(y => rows.forEach(z => out.holes.push({y, z, d:5})));
+      (K == 'cornerWall' ? [H/2] : [H/3, 2*H/3]).forEach(p => loose(p, def.L ? SD : LS)); break; }
+    case 'sink': {
+      const y = 295 * H / 720, z0 = D - 115 - 300;
+      out.sh.push({y, z0, z1:z0 + 300, k:'clip'});
+      [D - 380, D - 150].forEach(z => { out.holes.push({y:y - 5, z, d:3}); out.pins.push({y:y - 5, z, clip:1}); });
+      break; }
+    case 'tallLarder': {
+      const m = H/2 - 9; out.sh.push({y:m, z0:zb, z1:D - 2, k:'fix'});
+      [[T, m], [m + T, H - T]].forEach(([a, b]) => [1, 2].forEach(i => { const p = a + (b - a) * i / 3; group(p, 5, 32); loose(p, SD - 65); }));
+      break; }
+    case 'tallDisplay': {
+      out.sh.push({y:500, z0:zb, z1:D - 2, k:'fix'});
+      const n = Math.max(1, Math.round((H - 500 - 18) / 380));
+      for (let i = 1; i < n; i++){ const p = 500 + 18 + (H - 500 - 36) * i / n - 12; group(p, 3, 96); loose(p, SD - 68); }
+      break; }
+    default: shelvesOf(u).forEach(y => out.sh.push({y, z0:zb, z1:D - 2, k:'fix'}));
+  }
+  return out;
+}
+/* text for the Units page: how many shelves and how deep */
+function shelfInfo(u){
+  const p = shelfPlan(u), a = p.sh.filter(s => s.k == 'adj'), c = p.sh.find(s => s.k == 'clip'), f = p.sh.filter(s => s.k == 'fix');
+  const r = [];
+  if (a.length) r.push(`${a.length} loose, ${Math.round(a[0].z1 - a[0].z0)} deep, on shelf pins`);
+  if (c) r.push('1 fixed, 300 deep, on clips');
+  if (f.length) r.push(`${f.length} fixed`);
+  return r.join(' · ');
+}
+
 /* Fronts opened 90°: doors turn on the hinge (opposite the handle), lift doors turn up,
    drawers pull out with their drawer box. Works in face coordinates (a along, b up, c out). */
 function openMap(f, u){
@@ -540,6 +642,7 @@ function frontBoxes(f, u, S, C, B){
     box(x+37, x+w-37, y+15, y+27, c0, e, gc, 'front'); box(x+37, x+w-37, y+15, y+15+bh, c0, c0+12, gc, 'front');
     if (S.bare) box(x+37, x+w-37, y+15, y+15+bh, e-12, e, gc, 'front');
   }
+  if ((S.open || S.bare) && (f.k == 'door' || f.k == 'glass') && !f.fold && u.t != 'amFridge') hingeBoxes(f, u, put, S.bare ? null : box);
   if (S.bare) return;                                           // no fronts: only the carcass and what is inside
   if (om && u.t == 'tallFridge' && f.k == 'door'){
     // integrated fridge: the appliance door is fixed behind the furniture door and opens with it
@@ -722,5 +825,5 @@ const mm = v => String(Math.round(v * 10) / 10);
 function dimVL(x, y0, y1, t){ return `<path d="M${x} ${y0}V${y1}M${x-10} ${y0}H${x+10}M${x-10} ${y1}H${x+10}" stroke="var(--mute)" stroke-width="1.5" opacity=".8"/><text x="${x-12}" y="${(y0+y1)/2+10}" text-anchor="end" font-size="28" fill="var(--mute)">${t}</text>`; }
 function dimV(x, y0, y1, t, small){ return `<path d="M${x} ${y0}V${y1}M${x-14} ${y0}H${x+14}M${x-14} ${y1}H${x+14}" stroke="var(--mute)" stroke-width="2"/><text x="${x+16}" y="${(y0+y1)/2+14}" font-size="${small?30:40}" font-weight="${small?400:600}" fill="${small?'var(--mute)':'var(--ink)'}">${t}</text>`; }
 
-window.GU = {G, DT, COLORS, RANGES, GOLA_C, kindOf, drawerSets, drawerSet, drawerSetLabel, zoneOf, finishOf, fronts, parts, worldBoxes, footprint, bbox, extents, toWorld, elevationSVG, ovenOf, ovenKind, ovenLabel, doorOptions, doorsOf, ffOf, cornerHandle, doorKey, doorLabel, cornerCalc, cornerLeg, CV, displayDoors};
+window.GU = {G, DT, COLORS, RANGES, GOLA_C, kindOf, drawerSets, drawerSet, drawerSetLabel, zoneOf, finishOf, fronts, parts, worldBoxes, footprint, bbox, extents, toWorld, elevationSVG, ovenOf, ovenKind, ovenLabel, doorOptions, doorsOf, ffOf, cornerHandle, shelfPlan, shelfInfo, hingeYs, doorKey, doorLabel, cornerCalc, cornerLeg, CV, displayDoors};
 })();
