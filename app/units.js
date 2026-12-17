@@ -369,14 +369,12 @@ function parts(u, S){
   /* carcass: solid when closed. Open or without fronts it is built the Gallagher way:
      gables full height and full depth, top / bottom / shelves inside the gables,
      18 mm back with the rear void behind it (shelf depth = D - void - 18). */
-  const app = u.t == 'amFridge', cc = app ? '#a9adb0' : C.carc, inside = S.open || S.bare;
+  // the sink unit has no back and no top, so it is always built for real (closed too): the same inside
+  // seen from the back or through the doors (Denis)
+  const app = u.t == 'amFridge', cc = app ? '#a9adb0' : C.carc, inside = S.open || S.bare || (K == 'sink' && def.layer == 'base');
   const back = C.carc, T = 18,   // 18 mm solid back: the same board as the carcass
     rv = def.rvoid || 0;
-  if (!inside && K == 'sink' && def.layer == 'base' && S.wt > 0){
-    // closed sink unit: room at the top for the bowl, which is seen through the worktop cut-out
-    B(0, T, 0, H, 0, D, cc, 'carcass'); B(W - T, W, 0, H, 0, D, cc, 'carcass'); B(T, W - T, 0, H - 200, 0, D, cc, 'carcass');
-  }
-  else if (!inside) { B(0, W, 0, H, 0, D, cc, 'carcass'); if (L) B(0, D, 0, H, D, W2, C.carc, 'carcass'); }
+  if (!inside) { B(0, W, 0, H, 0, D, cc, 'carcass'); if (L) B(0, D, 0, H, D, W2, C.carc, 'carcass'); }
   else if (app){
     const t = 30, bz = 40, inner = '#eef1f2';
     B(0, t, 0, H, 0, D, cc, 'carcass'); B(W - t, W, 0, H, 0, D, cc, 'carcass');
@@ -405,7 +403,8 @@ function parts(u, S){
   } else {
     B(0, T, 0, H, 0, D, cc, 'carcass'); B(W - T, W, 0, H, 0, D, cc, 'carcass');
     // the bifold unit stands on the worktop with no bottom: the worktop is its floor
-    if (u.t != 'tallDisplay') B(T, W - T, 0, T, 0, D, cc, 'carcass');
+    // sink: the bottom is the 470 shelf (Denis), from the front back to 470; behind it open
+    if (u.t != 'tallDisplay') B(T, W - T, 0, T, K == 'sink' ? D - (D - rv - T) : 0, D, cc, 'carcass');
     if (K == 'sink'){
       // sink (Denis's workshop data): no top and no solid back. A removable back panel 405 high
       // (height − 315) on clips stands on the bottom; above it the open niche for the bowl.
@@ -720,7 +719,7 @@ function frontBoxes(f, u, S, C, B){
     box(x+37, x+w-37, y+15, y+27, c0, e, gc, 'front'); box(x+37, x+w-37, y+15, y+15+bh, c0, c0+12, gc, 'front');
     if (S.bare) box(x+37, x+w-37, y+15, y+15+bh, e-12, e, gc, 'front');
   }
-  if ((S.open || S.bare) && (f.k == 'door' || f.k == 'glass') && !f.fold && u.t != 'amFridge') hingeBoxes(f, u, put, S.bare ? null : box);
+  if ((S.open || S.bare || kindOf(u) == 'sink') && (f.k == 'door' || f.k == 'glass') && !f.fold && u.t != 'amFridge') hingeBoxes(f, u, put, S.bare ? null : box);
   if (S.bare) return;                                           // no fronts: only the carcass and what is inside
   if (om && u.t == 'tallFridge' && f.k == 'door'){
     // integrated fridge: the appliance door is fixed behind the furniture door and opens with it
