@@ -337,6 +337,8 @@ function bindCat3D(){
 
 /* ---------- room: units ---------- */
 const units = () => st.units || (st.units = []);
+/* fixed depths (570) also for units already in the room (tall units were adjustable before v1.0.28) */
+units().forEach(u => { const d = UNITS[u.t]; if (d && d.dFixed) u.D = d.d[2]; });
 const byId = id => units().find(u => u.id == id);
 function addUnit(t, opt){
   const sz = catSize(t), d = UNITS[t];
