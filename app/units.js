@@ -413,7 +413,7 @@ function parts(u, S){
       B(T, W - T, T, T + H - 315, SINK_BACK - T, SINK_BACK, back, 'carcass');
     } else {
       if (!RAILS) B(T, W - T, H - T, H, rv + T, D, cc, 'carcass');
-      B(T, W - T, 0, H, rv, rv + T, back, 'carcass');
+      if (K != 'ovenBase') B(T, W - T, 0, H, rv, rv + T, back, 'carcass');   // oven base: no solid back (Denis)
     }
     // hob, oven base and sink units (Denis, photos 2026-12-17): no top board, one ribbed aluminium bar
     // at the front instead, held by a grey plastic bracket screwed to the inside of each gable
