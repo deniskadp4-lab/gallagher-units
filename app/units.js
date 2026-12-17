@@ -383,10 +383,18 @@ function parts(u, S){
     B(t, W - t, t, H - t, bz, bz + 9, inner, 'carcass'); B(t, W - t, H*.36, H*.36 + 30, bz, D, cc, 'carcass');
     shelvesOf(u).forEach(y => B(t, W - t, y, y + 6, bz + 9, D - 20, GLASS2, 'carcass'));
   } else if (L){
-    // L corner: gables at the two outer ends, back along both walls, L-shaped top / bottom / shelf
+    /* L corner, as in Denis's Corner Unit Calculator: gables at the two outer ends (full height, full depth),
+       a back along each wall set forward by the void, and the bottom, top and shelves each ONE L panel cut
+       on the CNC (16 bit: R8 left in the inside corner), from the backs to the front, inside the gables. */
     B(W - T, W, 0, H, 0, D, cc, 'carcass'); B(0, D, 0, H, W2 - T, W2, cc, 'carcass');
-    B(0, W - T, 0, H, rv, rv + T, back, 'carcass'); B(rv, rv + T, 0, H, rv + T, W2 - T, back, 'carcass');
-    const lay = (y0, y1, z1) => { B(0, W - T, y0, y1, rv + T, z1, cc, 'carcass'); B(rv + T, z1, y0, y1, z1, W2 - T, cc, 'carcass'); };
+    B(rv, W - T, 0, H, rv, rv + T, back, 'carcass'); B(rv, rv + T, 0, H, rv + T, W2 - T, back, 'carcass');
+    const z0 = rv + T, R = 8;
+    const lay = (y0, y1, z1) => {
+      // drawn as joined pieces with square, seamless joints and one grain (gl3d: sq, tk, ga): reads as one board
+      const k = 'L' + y0, P = (x0, x1, a0, a1, sq) => Object.assign(B(x0, x1, y0, y1, a0, a1, cc, 'carcass'), {sq, tk:k, ga:0});
+      P(z0, z1, z0, z1, 'x1z1'); P(z1, W - T, z0, z1, 'x0'); P(z0, z1, z1, W2 - T, 'z0');
+      for (let i = 0; i < 4; i++){ const a = (i + .5) * R/4, d = R - Math.sqrt(R*R - (R - a)*(R - a));   // the R8 in the inside corner
+        if (d > .2) P(z1 + i*R/4, z1 + (i + 1)*R/4, z1, z1 + d, 'x0x1z0z1'); } };
     lay(0, T, D); lay(H - T, H, D);
     if (K == 'cornerLarder'){
       const ns = Math.max(1, Math.round(H/380) - 1);

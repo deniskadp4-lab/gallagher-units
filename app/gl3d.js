@@ -248,14 +248,18 @@ class View3D {
         const col = b.rgb ? lin(b.rgb, 1) : lin(hexRGB(b.c)), lo = [b.x0, b.y0, b.z0], hi = [b.x1, b.y1, b.z1];
         for (let i = 0; i < 3; i++) col[i] /= avg;                       // the texture darkens a little: keep the catalogue colour on average
         const dims = [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0], c = round ? Math.min(2, Math.min(...dims) / 3) : 0;
+        // b.sq: faces kept square where pieces of one board join ('x0z1' …), so the joint does not show
+        const cl = [0,1,2].map(k => b.sq && b.sq.includes('xyz'[k] + '0') ? 0 : c), ch = [0,1,2].map(k => b.sq && b.sq.includes('xyz'[k] + '1') ? 0 : c);
         // a different piece of the texture for every board, the same every time it is drawn
         const r = b.rot ? {px:b.rot.px, pz:b.rot.pz, c:Math.cos(b.rot.a), s:Math.sin(b.rot.a)} : null;
-        const h = Math.abs(Math.sin(b.x0*12.9898 + b.y0*78.233 + b.z0*37.719) * 43758.5453), du = h % 1, dv = (h * 7.13) % 1;
+        // pieces of one board (b.tk) share the texture place, and b.ga fixes the grain axis
+        const hs = b.tk ? [...String(b.tk)].reduce((a, ch) => a*31 + ch.charCodeAt(0), 7) : b.x0*12.9898 + b.y0*78.233 + b.z0*37.719;
+        const h = Math.abs(Math.sin(hs) * 43758.5453), du = h % 1, dv = (h * 7.13) % 1;
         tpl.forEach(v => {
           const nn = v.n, ax = nn[0] ? [2, 1] : nn[1] ? [0, 2] : [0, 1];   // the two axes of this face
           // grain along the longer side of the face (stiles up, rails across, tops along)
-          const uv = grain && dims[ax[1]] > dims[ax[0]] ? [ax[1], ax[0]] : ax;
-          for (let k = 0; k < 3; k++) P[o+k] = v.sel[k] ? hi[k] - v.ins[k]*c : lo[k] + v.ins[k]*c;
+          const uv = b.ga != null && ax.includes(b.ga) ? (ax[0] == b.ga ? ax : [ax[1], ax[0]]) : grain && dims[ax[1]] > dims[ax[0]] ? [ax[1], ax[0]] : ax;
+          for (let k = 0; k < 3; k++) P[o+k] = v.sel[k] ? hi[k] - v.ins[k]*ch[k] : lo[k] + v.ins[k]*cl[k];
           U[q++] = P[o+uv[0]] / sz + (shell ? 0 : du); U[q++] = P[o+uv[1]] / sz + (shell ? 0 : dv);
           if (r){   // a door opened to its hinge angle: turn about the vertical hinge axis
             const dx = P[o] - r.px, dz = P[o+2] - r.pz;
