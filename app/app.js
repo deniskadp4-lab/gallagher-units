@@ -245,8 +245,6 @@ function bindSize(root, scope, get, set){
     else el.onchange = () => apply(el.value);
   });
 }
-/* the carcass board name (the 18 mm solid back is the same board) */
-const carcName = () => (GU.COLORS.carcass[S().carcass] || ['carcass board'])[0];
 function renderCat(){
   const t = st.cat.t, d = UNITS[t], sz = catSize(t);
   const u = prep(Object.assign({t, r:0, x:0, z:0}, sz));
@@ -258,7 +256,7 @@ function renderCat(){
     <div class="card"><h3>Carcass</h3><table class="info">
       <tr><td>Width</td><td>${sz.W}${d.w2 ? ' + ' + sz.W2 + (d.L ? '' : ' door') : ''} mm</td></tr>
       <tr><td>Height</td><td>${sz.H} mm</td></tr><tr><td>Depth</td><td>${sz.D} mm</td></tr>
-      ${d.layer == 'floor' ? '' : `<tr><td>Solid back</td><td>18 mm, same board as the carcass (${esc(carcName())})</td></tr>`}
+      ${d.layer == 'floor' ? '' : `<tr><td>Solid back</td><td>18 mm, same board as carcass</td></tr>`}
       <tr><td>Rear void</td><td>${d.rvoid} mm</td></tr><tr><td>Shelf depth</td><td>${shelf} mm</td></tr>
       ${d.layer == 'base' || d.layer == 'tall' ? `<tr><td>On legs / plinth</td><td>${S().plinth} mm</td></tr>` : ''}
       ${d.layer == 'floor' ? `<tr><td>Stands on</td><td>the floor, own feet (no plinth)</td></tr>` : ''}
