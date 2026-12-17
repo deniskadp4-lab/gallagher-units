@@ -261,7 +261,7 @@ function renderCat(){
     <div class="card"><h3>Carcass</h3><table class="info">
       <tr><td>Width</td><td>${sz.W}${d.w2 ? ' + ' + sz.W2 + (d.L ? '' : ' door') : ''} mm</td></tr>
       <tr><td>Height</td><td>${sz.H} mm</td></tr><tr><td>Depth</td><td>${sz.D} mm</td></tr>
-      ${['sink','hob','ovenBase'].includes(GU.kindOf(sz)) && !d.L ? `<tr><td>Top</td><td>no top board: an aluminium bar 18 × 25 at the front, on two pins in each gable</td></tr>` : ''}
+      ${['sink','hob','ovenBase'].includes(GU.kindOf(sz)) && !d.L ? `<tr><td>Top front</td><td>aluminium bar</td></tr>` : ''}
       ${d.layer == 'floor' ? '' : GU.kindOf(sz) == 'sink' ? `<tr><td>Back</td><td>no solid back: removable panel ${sz.H - 315} high, on clips</td></tr>` : `<tr><td>Solid back</td><td>18 mm, same board as carcass</td></tr>`}
       <tr><td>Rear void</td><td>${d.rvoid} mm</td></tr><tr><td>Shelf depth</td><td>${shelf} mm</td></tr>
       ${GU.shelfInfo(u) ? `<tr><td>Shelves</td><td>${esc(GU.shelfInfo(u))}</td></tr>` : ''}

@@ -426,6 +426,7 @@ function parts(u, S){
         B(T, T + e, H - BAR_T, H, z0, z1, BRACKET, 'clip'); B(W - T - e, W - T, H - BAR_T, H, z0, z1, BRACKET, 'clip');
       };
       if (!def.gola) bar(D - BAR_W);   // one bar, at the front only (Denis); Gola: the channel profile is the front rail
+      B(T, W - T, H - 100, H, 0, T, cc, 'carcass');   // at the back: a 100 filler of the carcass board, upright like the back (Denis)
     }
     // shelves (fixed / loose on pins / on clips), the shelf-pin holes in both gables
     const p = shelfPlan(u);
