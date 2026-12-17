@@ -648,7 +648,8 @@ function shelfPlan(u){
   const deep = D >= 450, rows = deep ? [D - 135, D - 420] : [53, D - 50];
   const loose = (pin, depth) => { out.sh.push({y:pin + 3.5, z0:zb, z1:zb + depth, k:'adj'}); rows.forEach(z => out.pins.push({y:pin, z})); };
   const group = (c, n, sp) => { for (let j = 0; j < n; j++) rows.forEach(z => out.holes.push({y:c + (j - (n - 1)/2) * sp, z, d:5})); };
-  const LS = SD - (SD >= 450 ? 85 : 20);
+  // with a centre post (base / wall from 800, Denis) the loose shelf runs forward to the post's back face
+  const LS = (K == 'base' || K == 'wall') && u.W >= 800 ? D - 60 - zb : SD - (SD >= 450 ? 85 : 20);
   switch (K){
     case 'base': case 'blindCorner': case 'cornerBase': {
       const mid = 348 * H / 720; group(mid, 3, 96);
