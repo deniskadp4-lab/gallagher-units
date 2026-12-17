@@ -650,6 +650,8 @@ function shelfPlan(u){
   const group = (c, n, sp) => { for (let j = 0; j < n; j++) rows.forEach(z => out.holes.push({y:c + (j - (n - 1)/2) * sp, z, d:5})); };
   // with a centre post (base / wall from 800, Denis) the loose shelf runs forward to the post's back face
   const LS = (K == 'base' || K == 'wall') && u.W >= 800 ? D - 60 - zb : SD - (SD >= 450 ? 85 : 20);
+  // wall unit with a centre post: the front hole row moves back under the shorter shelf, 20 from its edge (Denis)
+  if (K == 'wall' && u.W >= 800 && !deep) rows[1] = D - 60 - 20;
   switch (K){
     case 'base': case 'blindCorner': case 'cornerBase': {
       const mid = 348 * H / 720; group(mid, 3, 96);
