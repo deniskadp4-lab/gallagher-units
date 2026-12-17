@@ -636,8 +636,8 @@ function elevationSVG(u, S){
   });
   if (!L){   // left side: chain of the front heights, lighter than the unit height on the right
     const seen = new Set();
-    FS.filter(f => SIZED.has(f.k) || f.k == 'oven').forEach(f => { const k = f.y + '/' + f.h; if (seen.has(k)) return; seen.add(k);
-      s += dimVL(-40, Y(f.y + f.h), Y(f.y), mm(f.h) + (f.blind ? ' blind' : f.k == 'oven' ? ' oven' : '')); });
+    FS.filter(f => SIZED.has(f.k)).forEach(f => { const k = f.y + '/' + f.h; if (seen.has(k)) return; seen.add(k);
+      s += dimVL(-40, Y(f.y + f.h), Y(f.y), mm(f.h) + (f.blind ? ' blind' : '')); });
   }
   if (L){ const cx = W2 - u.D; s += `<path d="M${cx} ${Y(H)}V${Y(0)}" stroke="#c0392b" stroke-width="3" stroke-dasharray="14 10"/><text x="${cx}" y="${Y(H) - wt - 16}" text-anchor="middle" font-size="34" fill="#c0392b">corner</text>`; }
   // dimensions
