@@ -371,7 +371,7 @@ function parts(u, S){
      18 mm back with the rear void behind it (shelf depth = D - void - 18). */
   // the sink unit has no back and no top, so it is always built for real (closed too): the same inside
   // seen from the back or through the doors (Denis)
-  const app = u.t == 'amFridge', cc = app ? '#a9adb0' : C.carc, inside = S.open || S.bare || (K == 'sink' && def.layer == 'base');
+  const app = u.t == 'amFridge', cc = app ? '#a9adb0' : C.carc, inside = S.open || S.bare || S.anim || (K == 'sink' && def.layer == 'base');
   const back = C.carc, T = 18,   // 18 mm solid back: the same board as the carcass
     rv = def.rvoid || 0;
   if (!inside) { B(0, W, 0, H, 0, D, cc, 'carcass'); if (L) B(0, D, 0, H, D, W2, C.carc, 'carcass'); }
@@ -574,7 +574,7 @@ function inner(u, S, B, zb){
   const {W, H, D} = u, T = 18;
   if (u.t == 'tallFridge'){
     const x0 = (W - FRIDGE.w)/2, x1 = x0 + FRIDGE.w, y0 = T, y1 = T + FRIDGE.h, z1 = D - 4, z0 = z1 - FRIDGE.d, sp = fridgeSplit(u);
-    if (!S.open){
+    if (!S.open && !S.anim){
       B(x0, x1, y0, y1, z0, z1, WHITE, 'app');
       B(x0, x1, sp - 1, sp + 1, z1, z1 + 1, '#b9bcbf', 'app');
     } else {
@@ -706,25 +706,54 @@ function openMap(f, u){
   return null;
 }
 
+/* Units page 3D: a front drawn closed that opens with an animation when clicked (Denis). The steps say how,
+   in the unit's own coordinates (see gl3d _moverMatrix): the same end positions as openMap / hingeRot. */
+function moveSteps(f, u){
+  const D = u.D, A = f.face != 'B', R90 = Math.PI / 2, {x, w} = f;
+  // turn in the plane of the face (a along it, c out of it) about (pa, pc)
+  const ac = (pa, pc, ang) => A ? {ax:'y', p:[pa, 0, D + pc], a:ang} : {ax:'y', p:[D + pc, 0, pa], a:-ang};
+  if (UNITS[u.t].L && (f.k == 'door' || f.gut)){ const r = hingeRot(f.face, u); return [{ax:'y', p:[r.px, 0, r.pz], a:r.a}]; }
+  if (f.k == 'drw'){ const p = Math.min(D - 120, 450); return [A ? {ax:'t', d:[0, 0, p]} : {ax:'t', d:[p, 0, 0]}]; }
+  if (f.k == 'lift'){ const t = f.y + f.h; return [A ? {ax:'x', p:[0, t, D], a:-R90} : {ax:'z', p:[D, t, 0], a:-R90}]; }
+  if (f.fold){
+    // bifold: the first leaf turns on the gable, the second folds back against it (an accordion)
+    const {hx, dir, i, fw} = f.fold;
+    if (i == 0) return [ac(hx, 0, dir > 0 ? R90 : -R90)];
+    return dir > 0 ? [ac(hx + fw, 0, -2*R90), ac(hx, 0, R90)] : [ac(hx - fw, 0, 2*R90), ac(hx, 0, -R90)];
+  }
+  if (f.k == 'door' || f.glass || f.k == 'glass' || f.k == 'amdoor'){
+    const k = (0.5 + DT) / 2;   // the door's face ends 2.5 inside the gable line at 90° (as openMap)
+    return f.side == 'L' ? [ac(x + w - k, k, -R90)] : [ac(x + k, k, R90)];
+  }
+  return null;
+}
+function moveId(f, u){
+  if (UNITS[u.t].L && (f.k == 'door' || f.gut)) return {id:'h' + f.face};          // corner door + its gutter
+  if (f.fold) return {id:'fold' + f.fold.hx + ':' + f.fold.i, grp:'fold' + f.fold.hx}; // the two leaves open together
+  return {id:f.face + ':' + f.x + ':' + f.y};
+}
+
 function frontBoxes(f, u, S, C, B){
   const D = u.D;
   // map (a along the face, b height, c out of the face) to a local box
   const put = (a0,a1,b0,b1,c0,c1,col,tag) => f.face=='A' ? B(a0,a1,b0,b1,D+c0,D+c1,col,tag) : B(D+c0,D+c1,b0,b1,a0,a1,col,tag);
+  const ms = S.anim && !S.bare ? moveSteps(f, u) : null, mv = ms ? Object.assign(moveId(f, u), {s:ms}) : null;
   const hr = S.open && UNITS[u.t].L && (f.k == 'door' || f.gut) ? hingeRot(f.face, u) : null;
   const om = S.open && !hr ? openMap(f, u) : null;
-  const box = hr ? (...q) => { const o = put(...q); if (o) o.rot = hr; }
+  const box = mv ? (...q) => { const o = put(...q); if (o) o.mv = mv; return o; }
+    : hr ? (...q) => { const o = put(...q); if (o) o.rot = hr; }
     : om ? (a0,a1,b0,b1,c0,c1,col,tag) => { const r = om(a0,a1,b0,b1,c0,c1); put(r[0],r[1],r[2],r[3],r[4],r[5],col,tag); } : put;
   const {x, y, w, h} = f;
-  if ((om || S.bare) && f.k == 'drw'){
+  if ((om || S.bare || mv) && f.k == 'drw'){
     // the drawer box behind the front (pulled out when open)
     const dd = Math.min(D - (UNITS[u.t].rvoid || 0) - 40, 500), bh = Math.max(60, h*.7), c0 = -dd, gc = '#d9d6cf', e = S.bare ? -2 : 0;
     box(x+25, x+37, y+15, y+15+bh, c0, e, gc, 'front'); box(x+w-37, x+w-25, y+15, y+15+bh, c0, e, gc, 'front');
     box(x+37, x+w-37, y+15, y+27, c0, e, gc, 'front'); box(x+37, x+w-37, y+15, y+15+bh, c0, c0+12, gc, 'front');
     if (S.bare) box(x+37, x+w-37, y+15, y+15+bh, e-12, e, gc, 'front');
   }
-  if ((S.open || S.bare || kindOf(u) == 'sink') && (f.k == 'door' || f.k == 'glass') && !f.fold && u.t != 'amFridge') hingeBoxes(f, u, put, S.bare ? null : box);
+  if ((S.open || S.bare || S.anim || kindOf(u) == 'sink') && (f.k == 'door' || f.k == 'glass') && !f.fold && u.t != 'amFridge') hingeBoxes(f, u, put, S.bare ? null : box);
   if (S.bare) return;                                           // no fronts: only the carcass and what is inside
-  if (om && u.t == 'tallFridge' && f.k == 'door'){
+  if ((om || mv) && u.t == 'tallFridge' && f.k == 'door'){
     // integrated fridge: the appliance door is fixed behind the furniture door and opens with it
     const a0 = (u.W - FRIDGE.w)/2, sp = fridgeSplit(u), top = 18 + FRIDGE.h;
     const b0 = Math.max(y, 18), b1 = Math.min(y + h, top);

@@ -211,6 +211,7 @@ class View3D {
     const fill = new THREE.DirectionalLight(0xf4f1ec, 0.45); fill.position.set(0.7, 0.45, 0.55); sc.add(fill);   // soft light from the right: sides are not black
     this.mats = materials();
     this.groups = {};
+    this.movers = {}; this._static = {};   // doors / drawers that open with an animation (Units page)
     this.cam = {yaw:-0.55, pitch:0.42, dist:7000, target:[2000, 900, 1500], fov:0.8};
     this.bg = [0.95, 0.94, 0.92];
     // ambient occlusion (soft dark in corners and gaps): computers only, drawn once the picture stops moving
@@ -233,9 +234,12 @@ class View3D {
   }
   /* boxes: {x0,x1,y0,y1,z0,z1,c,tag} ; visible: function(eye) -> bool (room shell: floor and walls) */
   setGroup(name, boxes, visible){
-    const M = this.mats, by = {}, shell = !!visible;
-    boxes.forEach(b => (by[kindOf(b, shell, name)] = by[kindOf(b, shell, name)] || []).push(b));
+    const M = this.mats, shell = !!visible, stat = [], mv = {};
+    // parts with .mv (a door, a drawer) go into their own sub-group that can be turned / pulled out
+    boxes.forEach(b => { if (b.mv && !shell) (mv[b.mv.id] = mv[b.mv.id] || []).push(b); else stat.push(b); });
     const grp = new THREE.Group(); let total = 0;
+    const build = (boxes, into) => { const by = {};
+    boxes.forEach(b => (by[kindOf(b, shell, name)] = by[kindOf(b, shell, name)] || []).push(b));
     Object.entries(by).forEach(([k, list]) => {
       const mat = M[k], sz = M.scale[k] || 1000, avg = mat.map ? mat.map.userData.avg : 1, grain = k == 'wood' || k == 'woodCarc' || k == 'woodTop';
       const round = !shell && !mat.transparent && k != 'hole', tpl = round ? RB : FLAT;
@@ -268,10 +272,52 @@ class View3D {
       const m = new THREE.Mesh(g, mat);
       m.receiveShadow = true; m.castShadow = !shell && k != 'glass';     // units cast shadows; floor and walls only receive them
       if (mat.transparent) m.renderOrder = 1;
-      grp.add(m); total += n;
+      into.add(m); total += n;
+    }); };
+    build(stat, grp);
+    Object.keys(this.movers).forEach(id => { if (this.movers[id].g == name) delete this.movers[id]; });
+    this._static[name] = shell ? [] : stat;
+    Object.entries(mv).forEach(([id, list]) => {
+      const sub = new THREE.Group(); sub.matrixAutoUpdate = false; build(list, sub); grp.add(sub);
+      const m = list[0].mv, r = this.movers[id] = {g:name, obj:sub, s:m.s, grp:m.grp || id, t:0, goal:0, boxes:list};
+      this._moverMatrix(r);
     });
     const gr = this._put(name, grp, this.scene); gr.visible = visible; gr.shell = shell; gr.n = total;
   }
+  /* a door / drawer at its place for r.t (0 closed … 1 open), eased. Steps, applied in order:
+     {ax:'y', p, a} turn about a vertical axis through p (x' = x cos − z sin), {ax:'x'|'z', p, a} about a
+     level axis (lift doors), {ax:'t', d} slide (drawers). */
+  _moverMatrix(r){
+    const e = r.t * r.t * (3 - 2 * r.t), M = new THREE.Matrix4(), S = new THREE.Matrix4(), R = new THREE.Matrix4(), T = new THREE.Matrix4();
+    r.s.forEach(q => {
+      if (q.ax == 't') S.makeTranslation(q.d[0] * e, q.d[1] * e, q.d[2] * e);
+      else {
+        const a = q.a * e;
+        if (q.ax == 'y') R.makeRotationY(-a); else if (q.ax == 'x') R.makeRotationX(a); else R.makeRotationZ(-a);
+        S.makeTranslation(q.p[0], q.p[1], q.p[2]).multiply(R).multiply(T.makeTranslation(-q.p[0], -q.p[1], -q.p[2]));
+      }
+      M.premultiply(S);
+    });
+    r.obj.matrix.copy(M); r.obj.matrixWorldNeedsUpdate = true; r.inv = M.clone().invert();
+  }
+  /* the door / drawer under a point of the canvas (its group name), or null */
+  moverAt(cx, cy){
+    const ray = this.ray(cx, cy); let best = null, bt = Infinity;
+    Object.values(this.movers).forEach(r => {
+      const o = new THREE.Vector3(...ray.o).applyMatrix4(r.inv), d = new THREE.Vector3(...ray.d).transformDirection(r.inv), rr = {o:[o.x, o.y, o.z], d:[d.x, d.y, d.z]};
+      r.boxes.forEach(b => { const t = hitBox(rr, b); if (t != null && t < bt){ bt = t; best = r.grp; } });
+    });
+    if (best == null) return null;
+    let st = Infinity; Object.values(this._static).forEach(L => L.forEach(b => { const t = hitBox(ray, b); if (t != null && t < st) st = t; }));
+    return st < bt - 1 ? null : best;      // something fixed (a gable, the worktop) is in front of it
+  }
+  openGroup(grp, open, instant){
+    Object.values(this.movers).forEach(r => { if (r.grp != grp) return; r.goal = open ? 1 : 0;
+      if (instant){ r.t = r.goal; this._moverMatrix(r); this.shadowDirty = true; } });
+    this.render();
+  }
+  isOpen(grp){ return Object.values(this.movers).some(r => r.grp == grp && r.goal == 1); }
+  moverGroups(){ return [...new Set(Object.values(this.movers).map(r => r.grp))]; }
   /* outline boxes as lines. Colour given (selection, clash): drawn on top of the picture.
      Colour null (the old dark outline of every part): not drawn any more - it made the picture look like a cartoon. */
   setLines(name, boxes, color, depth){
@@ -286,13 +332,19 @@ class View3D {
   }
   /* the camera glides to where the app puts it (like the Corner Unit Calculator) */
   _step(dt){
+    // doors / drawers on their way open or shut (about 0.6 s)
+    let mm = false;
+    Object.values(this.movers).forEach(r => { if (r.t == r.goal) return; const k = dt / 0.6;
+      r.t = r.goal > r.t ? Math.min(r.goal, r.t + k) : Math.max(r.goal, r.t - k); this._moverMatrix(r); mm = true; });
+    if (mm) this.shadowDirty = true;
+    this._mvMoving = mm;
     const c = this.cam, d = this._cur;
-    if (!d){ this._cur = {yaw:c.yaw, pitch:c.pitch, dist:c.dist, target:[...c.target], fov:c.fov}; return false; }
+    if (!d){ this._cur = {yaw:c.yaw, pitch:c.pitch, dist:c.dist, target:[...c.target], fov:c.fov}; return mm; }
     const k = 1 - Math.pow(1e-5, dt); let moving = false;
     const go = (a, b, eps) => { if (Math.abs(b - a) <= eps) return b; moving = true; return a + (b - a) * k; };
     d.yaw = go(d.yaw, c.yaw, 1e-4); d.pitch = go(d.pitch, c.pitch, 1e-4); d.dist = go(d.dist, c.dist, Math.max(0.5, c.dist * 1e-4)); d.fov = c.fov;
     for (let i = 0; i < 3; i++) d.target[i] = go(d.target[i], c.target[i], 0.5);
-    return moving;
+    return moving || mm;
   }
   eye(){ const c = this._cur || this.cam, cp = Math.cos(c.pitch);
     return [c.target[0] + c.dist*cp*Math.sin(c.yaw), c.target[1] + c.dist*Math.sin(c.pitch), c.target[2] + c.dist*cp*Math.cos(c.yaw)]; }
@@ -375,15 +427,17 @@ class View3D {
     // shadows: worked out again only when the units changed (and the first time)
     if (this.shadowDirty && (fine || !this._shadowOnce)){
       const box = new THREE.Box3();
-      Object.values(this.groups).forEach(g => { if (g.scene == this.scene && g.n) g.obj.children.forEach(m => box.union(m.geometry.boundingBox)); });
+      Object.values(this.groups).forEach(g => { if (g.scene == this.scene && g.n) g.obj.traverse(m => { if (m.isMesh) box.union(m.geometry.boundingBox); }); });
       if (!box.isEmpty()){
-        const c = box.getCenter(new THREE.Vector3()), R = Math.max(500, box.getSize(new THREE.Vector3()).length() / 2), sh = this.sun.shadow.camera;
+        // room for doors that swing out of the box
+        const c = box.getCenter(new THREE.Vector3()), R = Math.max(500, box.getSize(new THREE.Vector3()).length() / 2) * (Object.keys(this.movers).length ? 1.4 : 1), sh = this.sun.shadow.camera;
         this.sun.target.position.copy(c); this.sun.position.copy(c).addScaledVector(SUN, R * 2);
         sh.left = sh.bottom = -R; sh.right = sh.top = R; sh.near = R * 0.5; sh.far = R * 3.5; sh.updateProjectionMatrix();
         this.sun.target.updateMatrixWorld(); this.sun.updateMatrixWorld();
       }
       this.r.shadowMap.needsUpdate = true; this.shadowDirty = false; this._shadowOnce = true;
     }
+    if (this._mvMoving) this.r.shadowMap.needsUpdate = true;   // a door moving: its shadow goes with it
     this.scene.background = this._bg || (this._bg = new THREE.Color());
     this._bg.setRGB(...this.bg, THREE.SRGBColorSpace);
     if (fine && this.aoOn && this.comp){

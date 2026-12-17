@@ -276,18 +276,29 @@ function renderCat(){
       ${d.note ? `<p class="hint">${esc(d.note)}</p>` : ''}</div>
     <div class="card"><h3>Finish</h3>${finishHTML()}</div>
    </div>
-   <div class="draw"><div class="chips" id="catView">${[['draw','Drawing'],['fronts','3D'],['bare','3D without fronts'],['open','3D doors open']]
-      .map(([k, l]) => `<button class="chip" data-cv="${k}" aria-pressed="${(st.cat.view || 'draw') == k}">${l}</button>`).join('')}${(st.cat.view || 'draw') != 'draw' ? '<button class="btn small" id="catPhoto" type="button" title="High-quality picture you can save">Photo</button>' : ''}</div>
-     <div id="catDraw" style="width:100%">${(st.cat.view || 'draw') == 'draw' ? GU.elevationSVG(u, S()) : ''}</div></div>`;
+   <div class="draw"><div class="chips" id="catView">${[['draw','Drawing'],['3d','3D']]
+      .map(([k, l]) => `<button class="chip" data-cv="${k}" aria-pressed="${catMode() == k}">${l}</button>`).join('')}${catMode() == '3d' ? `<button class="chip" id="catOpenAll" type="button" title="Open or close every door and drawer"${st.cat.bare ? ' disabled' : ''}>Open / close all</button><button class="chip" id="catBare" type="button" aria-pressed="${!!st.cat.bare}" title="Take the doors and drawer fronts off">No doors</button><button class="btn small" id="catPhoto" type="button" title="High-quality picture you can save">Photo</button>` : ''}</div>
+     ${catMode() == '3d' ? `<p class="hint" style="margin:0">${st.cat.bare ? 'Doors off' : 'Click a door or drawer to open or close it'} · drag to turn the unit · wheel or pinch to zoom</p>` : ''}
+     <div id="catDraw" style="width:100%">${catMode() == 'draw' ? GU.elevationSVG(u, S()) : ''}</div></div>`;
   bindSize($('catMain'), 'cat', () => catSize(t),(f, v) => { st.cat.sz[t] = Object.assign(catSize(t), {[f]:v}); save(); renderCat(); });
   $('catAdd').onclick = () => { addUnit(t); setTab('room'); };
-  document.querySelectorAll('#catView .chip').forEach(b => b.onclick = () => { st.cat.view = b.dataset.cv; save(); renderCat(); });
-  if ((st.cat.view || 'draw') != 'draw') cat3D(u);
+  document.querySelectorAll('#catView .chip[data-cv]').forEach(b => b.onclick = () => { st.cat.view = b.dataset.cv; save(); renderCat(); });
+  if ($('catBare')) $('catBare').onclick = () => { st.cat.bare = !st.cat.bare; save(); renderCat(); };
+  if ($('catOpenAll')) $('catOpenAll').onclick = () => { if (!catView) return; const g = catView.moverGroups(), open = !g.some(k => catView.isOpen(k));
+    g.forEach(k => { catView.openGroup(k, open); catOpen[k] = open; }); };
+  if (catMode() == '3d') cat3D(u);
   if ($('catPhoto')) $('catPhoto').onclick = () => takePhoto(catView, UNITS[t].label);
 }
 
-/* ---------- units: one unit in 3D (with fronts, without fronts, doors open) ---------- */
-let catView = null, catCv = null, catKey = '';
+/* ---------- units: one unit in 3D. Click a door / drawer: it opens (animated), click again: it shuts (Denis).
+   "No doors" takes the fronts off. Old saved modes: fronts / open → 3D, bare → 3D + no doors. ---------- */
+let catView = null, catCv = null, catKey = '', catOpen = {};
+function catMode(){
+  const v = st.cat.view || 'draw';
+  if (v == 'bare'){ st.cat.view = '3d'; st.cat.bare = true; }
+  else if (v == 'fronts' || v == 'open'){ st.cat.view = '3d'; }
+  return st.cat.view == '3d' ? '3d' : 'draw';
+}
 function cat3D(u){
   if (!catCv){
     catCv = document.createElement('canvas');
@@ -296,17 +307,22 @@ function cat3D(u){
   }
   if (!catView){ $('catDraw').innerHTML = '<p class="hint">3D is not available on this computer (WebGL is off).</p>'; return; }
   $('catDraw').appendChild(catCv);
-  const mode = st.cat.view, s = Object.assign({}, S(), {open: mode == 'open', bare: mode == 'bare'});
+  const s = Object.assign({}, S(), {anim: !st.cat.bare, bare: !!st.cat.bare});
   const d = UNITS[u.t], L = !!d.L, ex = u.W, ez = L ? u.W2 : u.D;
   // wall units hang on the wall (top on the wall-units line, as in the room planner), not on the floor
   const lift = d.layer == 'wall' ? Math.max(0, wallLine() - u.H) : 0;
-  const b = GU.parts(u, s).map(q => lift ? Object.assign(q, {y0:q.y0 + lift, y1:q.y1 + lift}) : q), y0 = Math.min(0, ...b.map(q => q.y0));
+  const lm = new Map(), liftMv = m => { if (!lm.has(m)) lm.set(m, Object.assign({}, m, {s:m.s.map(q => q.p ? Object.assign({}, q, {p:[q.p[0], q.p[1] + lift, q.p[2]]}) : q)})); return lm.get(m); };
+  const b = GU.parts(u, s).map(q => lift ? Object.assign(q, {y0:q.y0 + lift, y1:q.y1 + lift}, q.mv ? {mv:liftMv(q.mv)} : {}) : q), y0 = Math.min(0, ...b.map(q => q.y0));
   const pad = 400;
   catView.setGroup('floor', [{x0:-pad, x1:ex + pad, y0:y0 - 20, y1:y0, z0:-pad, z1:ez + pad + 600, c:'#e4ddd0'}], e => e[1] > y0);
   catView.setGroup('wall', [{x0:-pad, x1:ex + pad, y0:y0, y1:Math.max(...b.map(q => q.y1)) + 200, z0:-20, z1:0, c:'#efe9df'}], e => e[2] > 0);
   if (L) catView.setGroup('wall2', [{x0:-20, x1:0, y0:y0, y1:Math.max(...b.map(q => q.y1)) + 200, z0:-20, z1:ez + pad, c:'#efe9df'}], e => e[0] > 0);
   else catView.setGroup('wall2', []);
   catView.setGroup('unit', b);
+  // the same unit, only bigger / another colour: the doors that were open stay open
+  const key0 = [u.t, u.W, u.W2, u.H, u.D].join();
+  if (catOpen._k != key0) catOpen = {_k:key0};
+  catView.moverGroups().forEach(k => { if (catOpen[k]) catView.openGroup(k, true, true); });
   catView.setLines('edges', b.filter(q => /front|top|carcass|plinth|app/.test(q.tag)), null, true);
   // keep the camera when only the mode changes; frame the unit when it is another unit or size
   const key = [u.t, u.W, u.W2, u.H, u.D, lift].join();
@@ -320,9 +336,18 @@ function cat3D(u){
 function bindCat3D(){
   let drag = null, pinch = null; const pts = new Map();
   const gap = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  let tap = null;
   catCv.addEventListener('pointerdown', e => { pts.set(e.pointerId, {x:e.clientX, y:e.clientY});
-    if (pts.size == 2){ drag = null; pinch = {d:gap(), dist:catView.cam.dist}; return; }
+    if (pts.size == 2){ drag = null; tap = null; pinch = {d:gap(), dist:catView.cam.dist}; return; }
+    tap = {x:e.clientX, y:e.clientY};
     drag = {x:e.clientX, y:e.clientY, yaw:catView.cam.yaw, pitch:catView.cam.pitch}; catCv.setPointerCapture(e.pointerId); });
+  // a click (no turning) on a door or drawer opens it, or shuts it
+  catCv.addEventListener('pointerup', e => {
+    const t = tap; tap = null;
+    if (!t || Math.hypot(e.clientX - t.x, e.clientY - t.y) > 6) return;
+    const g = catView.moverAt(e.clientX, e.clientY); if (!g) return;
+    const open = !catView.isOpen(g); catView.openGroup(g, open); catOpen[g] = open; });
+  catCv.addEventListener('pointermove', e => { if (catView.moverAt && !drag) catCv.style.cursor = catView.moverAt(e.clientX, e.clientY) ? 'pointer' : 'grab'; });
   const lift = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; };
   catCv.addEventListener('pointerup', lift); catCv.addEventListener('pointercancel', lift);
   catCv.addEventListener('pointermove', e => {
