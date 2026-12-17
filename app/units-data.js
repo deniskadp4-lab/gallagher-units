@@ -29,7 +29,7 @@ window.UNITS = {
                 note:'Front layouts: Springhill kitchen grid standard sizes. A 360 drawer unit takes one 355 drawer.'}),
   hob:         Object.assign({}, BASE, {label:'Hob unit',               w:[150,1000,600], rvoid:82, dl:true,
                 note:'Sheetwise has no separate hob unit: drawer unit with the hob shown on the worktop.'}),
-  sink:        Object.assign({}, BASE, {label:'Sink unit',              w:[300,1000,600], rvoid:82}),
+  sink:        Object.assign({}, BASE, {label:'Sink unit',              w:[300,1000,600], rvoid:27, note:'Sink unit: shelf 525 deep (570 − 525 − 18 solid back = 27 void).'}),
   binUnit:     Object.assign({}, BASE, {label:'Bin unit',               w:[150,1000,600], rvoid:47,
                 note:'Pull-out bin: 505 inside depth (570 − 505 − 18 solid back = 47 void).'}),
   ovenBase:    Object.assign({}, BASE, {label:'Oven base',              w:[600,600,600], rvoid:12}),
@@ -52,7 +52,7 @@ window.UNITS = {
      under them; tall units with the Gola vertical profile. Built like the normal unit named in 'as'. */
   golaBase:    Object.assign({}, GOLA, {label:'Gola base unit',         as:'base',     w:[150,1000,600], rvoid:82}),
   golaDrawer:  Object.assign({}, GOLA, {label:'Gola drawer unit',       as:'drawer',   w:[150,1000,600], rvoid:82, dl:true}),
-  golaSink:    Object.assign({}, GOLA, {label:'Gola sink unit',         as:'sink',     w:[300,1000,600], rvoid:82}),
+  golaSink:    Object.assign({}, GOLA, {label:'Gola sink unit',         as:'sink',     w:[300,1000,600], rvoid:27, note:'Sink unit: shelf 525 deep (570 − 525 − 18 solid back = 27 void).'}),
   golaOvenBase:Object.assign({}, GOLA, {label:'Gola oven base',         as:'ovenBase', w:[600,600,600],  rvoid:12, note:GOLA.note + ' Oven under the channel, 110 filler below it.'}),
   golaWall:    {label:'Gola wall unit',  group:GOLA.group, layer:'wall', as:'wall', gola:'w', w:[150,1000,600], d:[180,400,300], h:WALL_H, hStd:WALL_HS, hFixed:true, rvoid:5,
                 note:'Wall unit with the Gola Wall profile (19.6 × 27) under it, no handles. Profile colour follows the handle colour (Copper = Brass, Black = Graphite, Chrome = Aluminium).'},

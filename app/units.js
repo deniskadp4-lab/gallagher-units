@@ -344,7 +344,8 @@ function parts(u, S){
      gables full height and full depth, top / bottom / shelves inside the gables,
      18 mm back with the rear void behind it (shelf depth = D - void - 18). */
   const app = u.t == 'amFridge', cc = app ? '#a9adb0' : C.carc, inside = S.open || S.bare;
-  const back = shade(C.carc, .9), T = 18, rv = def.rvoid || 0;
+  const back = C.carc, T = 18,   // 18 mm solid back: the same board as the carcass
+    rv = def.rvoid || 0;
   if (!inside) { B(0, W, 0, H, 0, D, cc, 'carcass'); if (L) B(0, D, 0, H, D, W2, C.carc, 'carcass'); }
   else if (app){
     const t = 30, bz = 40, inner = '#eef1f2';
