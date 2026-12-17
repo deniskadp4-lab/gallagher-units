@@ -112,7 +112,7 @@ function kindOf(b, shell, name){
   if (c == '#5d6f70') return t == 'glass' ? 'glass' : 'darkGlass';
   if (c == '#cfdcdf' || c == '#dfe7ea') return 'glass';
   if (c == '#17191b' || c == '#202224') return 'blackGlass';
-  if (t == 'hob') return 'matteBlack';
+  if (t == 'hob' || t == 'leg') return 'matteBlack';
   if (t == 'handle' || t == 'tap' || t == 'sink' || isMetal(c)) return c == '#1c1c1c' ? 'blackMetal' : c == '#6e7377' ? 'darkMetal' : 'metal';
   if (t == 'app') return c == '#2b2d2f' ? 'darkMetal' : 'enamel';
   if (t == 'top') return isWood(c) ? 'woodTop' : c == '#b4b1aa' ? 'concrete' : 'stone';

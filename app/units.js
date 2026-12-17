@@ -392,6 +392,23 @@ function parts(u, S){
     shelvesOf(u).forEach(y => B(T, W - T, y, y + T, rv + T, D - 2, cc, 'carcass'));
     inner(u, S, B, rv + T);
   }
+  // legs behind the plinth (Denis 2026-12-17): black adjustable Ø40, 20 from the gables,
+  // front pair just behind the plinth, back pair 50 from the back; from 900 wide another pair in the middle.
+  // L corners: a pair at each end + a pair at the inner corner.
+  if (onFloor && u.elev > 0){
+    const leg = (cx, cz) => { const e = -u.elev, LC = '#1c1d1f';
+      B(cx - 20, cx + 20, e + 8, -4, cz - 14, cz + 14, LC, 'leg'); B(cx - 14, cx + 14, e + 8, -4, cz - 20, cz + 20, LC, 'leg');   // Ø40 column
+      B(cx - 28, cx + 28, e, e + 8, cz - 20, cz + 20, LC, 'leg'); B(cx - 20, cx + 20, e, e + 8, cz - 28, cz + 28, LC, 'leg');   // foot
+      B(cx - 30, cx + 30, -4, 0, cz - 30, cz + 30, LC, 'leg'); };                                                                // plate under the carcass
+    const s = 40, zf = D - 100, zb = 70;          // centres: 20 from the gable + half the leg; front behind the plinth (D-78)
+    const pair = (cx) => { leg(cx, zf); leg(cx, zb); };
+    if (!L){ pair(s); pair(W - s); if (W >= 900) pair(W / 2); }
+    else {
+      pair(W - s);                                  // end of leg A
+      leg(zf, W2 - s); leg(zb, W2 - s);              // end of leg B (its front faces +x)
+      leg(zf, zf); leg(zb, zb);                      // inner corner (front) and the corner at the back
+    }
+  }
   // plinth (set back 60 from the carcass front)
   if (onFloor && u.elev > 0){
     const p0 = D - 78, p1 = D - 60;
