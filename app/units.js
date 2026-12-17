@@ -56,6 +56,7 @@ const GOLA_C = {brass:['Brass','#b39062'], black:['Graphite','#3d4042'], chrome:
 const GOLA_TOP = 40;            // Springhill Gola grid: 715 fronts under the channel of a 755 base unit
 const golaColour = S => (GOLA_C[S.handle] || GOLA_C.chrome)[1];
 /* top of the oven in an oven base: under the Gola channel, else at the carcass top */
+const RET_GAP = 40;   // blind corner: the return of the L filler stands 40 mm from the door (Denis)
 const ovenTop = u => (UNITS[u.t] || {}).gola ? u.H - GOLA_TOP : u.H;
 /* oven base (not Gola): the oven sits low, 6 mm above the 110 blind panel (Denis: 5-7 mm) */
 const BLIND = 110, BLIND_GAP = 6;
@@ -235,14 +236,14 @@ function fronts(u){
       add(fr); break; }
     case 'blindCorner': {
       /* [blind part][panel 140][door] + an L filler: the return (35-40) stands at 90° on the
-         outer edge of the panel, in the front line of the other run. The first unit of that run
-         butts against it, so its door and handle clear the blind door. */
+         panel, about 40 mm from the door (Denis), in the front line of the other run. The first
+         unit of that run butts against it, so its door and handle clear the blind door. */
       const dw = Math.min(W2, W - 4), d = UNITS.blindCorner;
       const pn = Math.max(0, u.pnl ?? d.pnl[2]), fl = Math.max(0, u.fil ?? d.fil[2]);
       const px = Math.max(2, W - 2 - dw - G - pn);
       add([{x:2, y:0, w:Math.max(0, px - G - 2), h:top, k:'blank', hp:'none'}]);
       if (pn > 0) add([{x:px, y:0, w:pn, h:top, k:'filler', hp:'none'}]);
-      if (fl > 0) add([{x:px, y:0, w:DT, h:top, k:'ret', depth:fl, hp:'none'}]);
+      if (fl > 0) add([{x:Math.max(px, W - 2 - dw - RET_GAP - DT), y:0, w:DT, h:top, k:'ret', depth:fl, hp:'none'}]);
       add([{x:W - 2 - dw, y:0, w:dw, h:top, k:'door', hp:'top', side:'L'}]); break; }
     case 'cornerBase': case 'cornerWall': case 'cornerLarder': {
       // doors from the Corner Unit Calculator: hinged on the outer gables, they meet at the corner

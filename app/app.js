@@ -210,7 +210,7 @@ function sizeControls(t, sz, scope){
   }
   if (d.pnl) h += `<label class="f" for="${scope}pnl">Panel next to the door (${d.pnl[0]}–${d.pnl[1]})</label><input type="number" id="${scope}pnl" data-${scope}="pnl" min="${d.pnl[0]}" max="${d.pnl[1]}" step="1" value="${sz.pnl}">`;
   if (d.fil) h += `<label class="f" for="${scope}fil">Return filler at 90° (${d.fil[0]}–${d.fil[1]}, usually 35–40)</label><input type="number" id="${scope}fil" data-${scope}="fil" min="${d.fil[0]}" max="${d.fil[1]}" step="1" value="${sz.fil}">
-    ${d.pnl ? `<p class="hint">L filler: panel ${sz.pnl} in the front + return ${sz.fil} at 90°. The first unit of the other run butts against the return, so the doors and handles clear each other.</p>` : ''}`;
+    ${d.pnl ? `<p class="hint">L filler: panel ${sz.pnl} in the front + return ${sz.fil} at 90°, about 40 mm from the door. The first unit of the other run butts against the return, so the doors and handles clear each other.</p>` : ''}`;
   if (d.oven){
     const L = (window.OVEN_UNITS || []).filter(o => o.H == sz.H), cur = GU.ovenOf(sz);
     if (cur){
