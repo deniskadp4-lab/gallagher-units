@@ -57,6 +57,9 @@ const GOLA_TOP = 40;            // Springhill Gola grid: 715 fronts under the ch
 const golaColour = S => (GOLA_C[S.handle] || GOLA_C.chrome)[1];
 /* top of the oven in an oven base: under the Gola channel, else at the carcass top */
 const ovenTop = u => (UNITS[u.t] || {}).gola ? u.H - GOLA_TOP : u.H;
+/* oven base (not Gola): the oven sits low, 6 mm above the 110 blind panel (Denis: 5-7 mm) */
+const BLIND = 110, BLIND_GAP = 6;
+const ovenBot = u => (UNITS[u.t] || {}).gola ? ovenTop(u) - Math.min(585, u.H - G - 100) : BLIND + BLIND_GAP;
 /* which door zone a unit belongs to: '' base, 'W' wall (and units on the worktop), 'T' tall */
 function zoneOf(u){ const L = (UNITS[u.t] || {}).layer; return L == 'wall' || L == 'counter' ? 'W' : L == 'tall' ? 'T' : ''; }
 /* the finish one unit is drawn with: its own door range / colour, else its zone's, else the base units' */
@@ -175,9 +178,9 @@ function fronts(u){
     case 'binUnit':                     // one full-height pull-out front
       add(across(2, W-2, 0, top, 'drw', 'rail', 1)); break;
     case 'ovenBase': {
-      const ov = Math.min(585, top - 100);
-      add(across(2, W-2, top-ov, ov, 'oven', 'none', 1));
-      add([{x:2, y:0, w:W-4, h:110, k:'filler', hp:'none', blind:1}]); break; }   // 110 blind panel under the oven (Denis): no handle, not a drawer
+      const ov = Math.min(585, top - 100), ob = ovenBot(u);
+      add(across(2, W-2, ob, ov, 'oven', 'none', 1));
+      add([{x:2, y:0, w:W-4, h:BLIND, k:'filler', hp:'none', blind:1}]); break; }   // 110 blind panel under the oven (Denis): no handle, not a drawer
     case 'wall': case 'shallowWall':
       add(across(2, W-2, 0, top, 'door', 'bottom', nDoors(W))); break;
     case 'topBox':
@@ -446,7 +449,7 @@ function inner(u, S, B, zb){
     body(o.bm, o.ov.h);
     if (o.mic && o.mic.k != 'space'){ const t = H - o.tm; body(t - (o.mic.h || 380), o.mic.h || 380); }
   }
-  if (kindOf(u) == 'ovenBase'){ const ov = Math.min(585, H - G - 100), t = ovenTop(u); B(T + 10, W - T - 10, t - ov, t - 3, D - 560, D - 4, '#2b2d2f', 'app'); }
+  if (kindOf(u) == 'ovenBase'){ const ov = Math.min(585, H - G - 100), b = ovenBot(u); B(T + 10, W - T - 10, b, b + ov - 3, D - 560, D - 4, '#2b2d2f', 'app'); }
 }
 
 /* shelf heights (from the carcass bottom) shown inside: indicative, oven housings use the workshop marks */
@@ -457,7 +460,7 @@ function shelvesOf(u){
       out.push(o.bm - 18, H - o.tm);
       if (o.mic && o.mic.k != 'behind' && o.mic.h) out.push(H - o.tm - o.mic.h - 18);
       break; }
-    case 'ovenBase': out.push(ovenTop(u) - Math.min(585, H - G - 100) - 18); break;
+    case 'ovenBase': out.push(ovenBot(u) - 18); break;
     case 'base': case 'blindCorner': out.push(H/2 - 9); break;
     case 'wall': case 'shallowWall': case 'cornerWall': { const n = H >= 700 ? 2 : 1; for (let i = 1; i <= n; i++) out.push(H*i/(n+1) - 9); break; }
     case 'tallDisplay': {        // bifold unit: open 500 full width at the bottom, shelves above
@@ -630,13 +633,6 @@ function elevationSVG(u, S){
     const x = !L ? f.x : f.face == 'B' ? (W2 - f.x - f.w) : (W2 - u.D + f.x - u.D);
     const side = L && f.face == 'B' ? (f.side == 'L' ? 'R' : 'L') : f.side;   // leg B is drawn mirrored
     s += frontSVG(Object.assign({}, f, {x, side}), S, C, Y);
-    if (SIZED.has(f.k) && f.w > 60 && f.h > 40){   // every door / drawer / panel: its size, small, in the middle
-      const t = `${mm(f.w)} × ${mm(f.h)}`, fs = Math.max(16, Math.min(32, f.w / (t.length * .62), f.h * .55));
-      let cy = f.y + f.h/2;   // keep clear of a handle across the middle (small drawers)
-      const hp = S.handleType != 'none' && f.hp != 'none' && handleSpot(f, rw(S, f.h, f.w, f.k));
-      if (hp && !hp.vert && Math.abs(hp.cy - cy) < fs * 1.1) cy = f.y + Math.max(fs * .7 + 4, (hp.cy - 10 - f.y) / 2);
-      s += `<text x="${x + f.w/2}" y="${Y(cy) + fs*.35}" text-anchor="middle" font-size="${fs.toFixed(1)}" font-weight="600" fill="#022423" fill-opacity=".8" stroke="#fff" stroke-opacity=".75" stroke-width="${(fs/5).toFixed(1)}" paint-order="stroke">${t}</text>`;
-    }
   });
   if (!L){   // left side: chain of the front heights, lighter than the unit height on the right
     const seen = new Set();
