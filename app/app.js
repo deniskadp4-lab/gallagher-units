@@ -309,11 +309,16 @@ function cat3D(u){
   if (!catView){ $('catDraw').innerHTML = '<p class="hint">3D is not available on this computer (WebGL is off).</p>'; return; }
   $('catDraw').appendChild(catCv);
   const s = Object.assign({}, S(), {open:false, anim: !st.cat.bare, bare: !!st.cat.bare});
-  const d = UNITS[u.t], L = !!d.L, ex = u.W, ez = L ? u.W2 : u.D;
+  const d = UNITS[u.t], L = !!d.L, ex = u.W, ez = L ? u.W2 : d.layer == 'counter' ? 570 : u.D;
   // wall units hang on the wall (top on the wall-units line, as in the room planner), not on the floor
-  const lift = d.layer == 'wall' ? Math.max(0, wallLine() - u.H) : 0;
+  // a unit on the worktop (bifold) stands on a worktop over base units, as in a kitchen (Denis: look only)
+  const counter = d.layer == 'counter';
+  const lift = d.layer == 'wall' ? Math.max(0, wallLine() - u.H) : counter ? 720 + S().wt : 0;
   const lm = new Map(), liftMv = m => { if (!lm.has(m)) lm.set(m, Object.assign({}, m, {s:m.s.map(q => q.p ? Object.assign({}, q, {p:[q.p[0], q.p[1] + lift, q.p[2]]}) : q)})); return lm.get(m); };
-  const b = GU.parts(u, s).map(q => lift ? Object.assign(q, {y0:q.y0 + lift, y1:q.y1 + lift}, q.mv ? {mv:liftMv(q.mv)} : {}) : q), y0 = Math.min(0, ...b.map(q => q.y0));
+  const b = GU.parts(u, s).map(q => lift ? Object.assign(q, {y0:q.y0 + lift, y1:q.y1 + lift}, q.mv ? {mv:liftMv(q.mv)} : {}) : q);
+  if (counter){ const n = Math.max(1, Math.ceil(u.W / 600)), w = u.W / n, s2 = Object.assign({}, s, {anim:false, bare:false, lite:true});
+    for (let i = 0; i < n; i++) GU.parts({t:'base', W:w, H:720, D:570, r:0, x:0, z:0, elev:S().plinth}, s2).forEach(q => b.push(Object.assign(q, {x0:q.x0 + i*w, x1:q.x1 + i*w}))); }
+  const y0 = Math.min(0, ...b.map(q => q.y0));
   const pad = 400;
   catView.setGroup('floor', [{x0:-pad, x1:ex + pad, y0:y0 - 20, y1:y0, z0:-pad, z1:ez + pad + 600, c:'#e4ddd0'}], e => e[1] > y0);
   catView.setGroup('wall', [{x0:-pad, x1:ex + pad, y0:y0, y1:Math.max(...b.map(q => q.y1)) + 200, z0:-20, z1:0, c:'#efe9df'}], e => e[2] > 0);
@@ -324,13 +329,13 @@ function cat3D(u){
   const key0 = [u.t, u.W, u.W2, u.H, u.D].join();
   if (catOpen._k != key0) catOpen = {_k:key0};
   catView.moverGroups().forEach(k => { if (catOpen[k]) catView.openGroup(k, true, true); });
-  catView.setLines('edges', b.filter(q => /front|top|carcass|plinth|app/.test(q.tag)), null, true);
+  catView.setLines('edges', b.filter(q => !counter || q.y0 >= lift - 1).filter(q => /front|top|carcass|plinth|app/.test(q.tag)), null, true);
   // keep the camera when only the mode changes; frame the unit when it is another unit or size
   const key = [u.t, u.W, u.W2, u.H, u.D, lift].join();
   if (key != catKey){
-    catKey = key; const big = Math.max(ex, ez, lift ? u.H + 600 : u.H - y0), asp = catCv.clientWidth && catCv.clientHeight ? catCv.clientWidth / catCv.clientHeight : 1.4, far = clamp(1.25 / asp, 1, 2.2);
+    catKey = key; const big = Math.max(ex, ez, counter ? lift + u.H - y0 : lift ? u.H + 600 : u.H - y0), asp = catCv.clientWidth && catCv.clientHeight ? catCv.clientWidth / catCv.clientHeight : 1.4, far = clamp(1.25 / asp, 1, 2.2);
     // from the front right: most single doors hang on the left, so they open out of the way
-    Object.assign(catView.cam, {yaw:L ? 0.78 : 0.45, pitch:0.28, dist:(big * 1.55 + 500) * far, target:[ex/2, lift ? lift + u.H/2 - 300 : (u.H + y0)/2, ez/2 + (L ? 0 : 150)]});
+    Object.assign(catView.cam, {yaw:L ? 0.78 : 0.45, pitch:0.28, dist:(big * 1.55 + 500) * far, target:[ex/2, counter ? (lift + u.H + y0)/2 : lift ? lift + u.H/2 - 300 : (u.H + y0)/2, ez/2 + (L ? 0 : 150)]});
   }
   requestAnimationFrame(() => catView.render());
 }
