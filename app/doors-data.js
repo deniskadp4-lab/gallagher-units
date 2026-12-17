@@ -23,9 +23,10 @@ window.DOOR_RANGES = {
   monarc:    {name:'Monarc',    sup:'Springhill', kind:'frame', rail:35,  mat:'Solid oak frame, oak veneer panel (micro shaker)', pal:['oak'], grain:1},
   iona:      {name:'Iona',      sup:'Springhill', kind:'slab',            mat:'19 mm oak veneered MDF', pal:['oak'], grain:1},
   havana:    {name:'Havana',    sup:'Springhill', kind:'slab',            mat:'Supermatt board', pal:['havana']},
-  icon:      {name:'Icon',      sup:'Springhill', kind:'slab',            mat:'18 mm melamine faced board', pal:['icon']}
+  icon:      {name:'Icon',      sup:'Springhill', kind:'slab',            mat:'18 mm melamine faced board', pal:['icon']},
+  chipboard: {name:'Chipboard doors', sup:'MFC board', kind:'slab',       mat:'18 mm melamine faced chipboard (MFC), edged — Kronospan / Egger from OSB Group', pal:['kronospan','egger']}
 };
-window.DOOR_GROUPS = {gallagher:'Gallagher colours', paint:'Springhill paint palette', oak:'Springhill oak', havana:'Springhill Havana boards', icon:'Springhill Icon boards'};
+window.DOOR_GROUPS = {gallagher:'Gallagher colours', paint:'Springhill paint palette', oak:'Springhill oak', havana:'Springhill Havana boards', icon:'Springhill Icon boards', kronospan:'Kronospan MFC', egger:'Egger MFC'};
 const C = {};
 const add = (g, list) => list.forEach(([k, n, hex]) => C[k] = [n, hex, g]);
 add('paint', [
@@ -53,5 +54,32 @@ add('icon', [
   ['icHickory','Natural Hickory Oak','#c49c6c'], ['icBardolino','Bardolino Oak','#b1997f'], ['icHalifax','Halifax Oak','#b3926e'],
   ['icBrownCasella','Brown Casella Oak','#85654c'], ['icMarone','Marone Casella Oak','#493b34']
 ]);
+/* MFC (melamine faced chipboard) decors stocked by OSB Group Ireland (osbgroup.ie, Dec 2026):
+   Kronospan and Egger boards. Colours sampled from the middle of each board photo on their site
+   (screen colours: use a real sample for matching). Used for the "Chipboard doors" range and for
+   the carcass. */
+window.MFC_DECORS = {
+  kronospan: [
+  ['kr0190','Black 0190','#191f1d'], ['kr0112','Stone Grey 0112','#c6cccc'], ['kr0162','Graphite 0162','#626262'],
+  ['kr0164','Anthracite 0164','#3c3e3d'], ['kr0171','Slate Grey (Dust Grey) 0171','#848283'], ['kr2223','Corymbia Green 2223','#788071'],
+  ['kr2440','Light Grey 2440','#d0cfca'], ['kr2460','Churun Blue 2460','#151e2f'], ['kr3025','Light Sonoma Oak 3025','#c5ac94'],
+  ['kr5507','Grey Vintage Oak 5507','#9c998f'], ['kr5981','Cashmere 5981','#c8c4b9'], ['kr5982','Mussel 5982','#ded3bf'],
+  ['kr5994','Alby Blue 5994','#3c5162'], ['kr7031','Ivory Creme 7031','#fffce9'], ['kr8685','Snow White 8685','#ffffff'],
+  ['krD8925','Lissa Oak D8925','#bf956b'], ['krD9277','Westminster Oak D9277','#ab7943'], ['krK002','Grey Craft Oak K002','#ad9d85'],
+  ['krK005','Oyster Urban Oak K005','#aea191'], ['krK079','Grey Clubhouse Oak K079','#aca09c'], ['krK085','Light Rockford Hickory K085','#cdbeae'],
+  ['krK2737','Cotta Cremona Oak K2737','#b6aa96'], ['krK2738','Torro Cremona Oak K2738','#ad9c7e'], ['krK2739','Cannolo Cremona Oak K2739','#8a7f73'],
+  ['krK519','Mouse Grey K519','#9a9b9f'], ['krK687','Dark Forest K687','#242624']
+  ],
+  egger: [
+  ['egGreyBardolino','Grey Bardolino Oak ST10','#b1977c'], ['egHalifax','Natural Halifax Oak ST37','#ae906d'], ['egTobacco','Tobacco Halifax Oak ST37','#866a53'],
+  ['egHickory','Natural Hickory ST10','#ad8e66'], ['egKendal','Natural Kendal Oak ST12','#b0a184'], ['egLancaster','Natural Lancaster Oak ST9','#a98561'],
+  ['egAlabaster','Alabaster White ST9','#fcf5e2'], ['egPorcelain','Porcelain White ST9','#fbf3e8'], ['egPremium','Premium White ST9','#f8f8f6'],
+  ['egPlatinum','Platinum White ST7','#f7f6f2'], ['egCashmere','Cashmere Grey ST9','#d9cbbe'], ['egLightGrey','Light Grey ST9','#d1cec9'],
+  ['egDustGrey','Dust Grey ST9','#7c7879'], ['egGraphite','Graphite Grey ST2','#2a2b30'], ['egCupria','Cupria Slate ST76','#322d2c'],
+  ['egFir','Fir Green ST19','#1c362b'], ['egBlack','Black U999 ST12','#090910']
+  ]
+};
+add('kronospan', window.MFC_DECORS.kronospan);
+add('egger', window.MFC_DECORS.egger);
 window.DOOR_COLOURS = C;
 })();

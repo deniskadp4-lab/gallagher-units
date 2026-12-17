@@ -9,12 +9,16 @@ const COLORS = {
             ivory:['Ivory','#e8e1cf'], white:['White','#f1f0ec'], oak:['Oak','#b98a5a']},   // + Springhill colours below
   handle:  {brass:['Copper','#cc9575'], black:['Black','#1c1c1c'], chrome:['Chrome','#c4c8cc']},
   worktop: {quartzW:['White quartz','#ecebe6'], quartzG:['Grey quartz','#8d8f8c'], black:['Black granite','#2a2a2a'], oak:['Oak','#a8743f'], concrete:['Concrete','#b4b1aa']},
-  carcass: {vintage:['Grey Vintage Oak (Kronospan 5507 SN)','#98948a'], cambrian:['Cambrian Oak','#c9a77c'], robson:['Robson Oak','#b38657'], white:['White','#f2f1ed'], grey:['Light grey','#cfcfcb']},
+  carcass: {cambrian:['Cambrian Oak','#c9a77c'], robson:['Robson Oak','#b38657'], white:['White','#f2f1ed'], grey:['Light grey','#cfcfcb']},
   wall:    {cream:['Warm white','#efe9df'], grey:['Pale grey','#dcdcd8'], green:['Sage wall','#c9d1c2'], pink:['Plaster','#e6d3c6']},
   floor:   {oak:['Light oak','#cdb08a'], walnut:['Walnut','#7b5a3e'], tile:['Grey tile','#b9b8b3'], stone:['Limestone','#ddd4c4']}
 };
 Object.keys(COLORS.door).forEach(k => COLORS.door[k][2] = 'gallagher');
 Object.assign(COLORS.door, window.DOOR_COLOURS || {});
+// carcass: every MFC board from OSB Group too (Kronospan first: Grey Vintage Oak 5507 is the Gallagher default)
+{ const M = window.MFC_DECORS || {}, cc = {};
+  [['kronospan','Kronospan'], ['egger','Egger']].forEach(([g, b]) => (M[g] || []).forEach(([k, n, hex]) => cc[k] = [b + ' ' + n, hex]));
+  COLORS.carcass = Object.assign(cc, COLORS.carcass); }
 const RANGES = window.DOOR_RANGES || {shaker:{kind:'frame'}, slim:{kind:'frame'}, slab:{kind:'slab'}};
 const STEEL = '#b9bcbf', BLACK = '#17191b', GLASS = '#5d6f70';
 

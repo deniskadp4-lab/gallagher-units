@@ -94,8 +94,8 @@ let woodReady = false;
 function isWood(c){
   if (!woodReady && window.GU){        // oak / wood-effect door colours from the door data
     woodReady = true;
-    Object.values(GU.COLORS.door).forEach(d => { if (/oak|hickory|walnut|ash|timber/i.test(d[0]) || d[2] == 'oak') WOOD.add(d[1].toLowerCase()); });
-    ['carcass', 'worktop', 'floor'].forEach(g => Object.values(GU.COLORS[g]).forEach(d => { if (/oak|walnut/i.test(d[0])) WOOD.add(d[1].toLowerCase()); }));
+    Object.values(GU.COLORS.door).forEach(d => { if (/\b(oak|hickory|walnut|ash|timber)\b/i.test(d[0]) || d[2] == 'oak') WOOD.add(d[1].toLowerCase()); });
+    ['carcass', 'worktop', 'floor'].forEach(g => Object.values(GU.COLORS[g]).forEach(d => { if (/\b(oak|hickory|walnut)\b/i.test(d[0])) WOOD.add(d[1].toLowerCase()); }));
   }
   return WOOD.has(c);
 }
@@ -279,7 +279,7 @@ class View3D {
     return [c.target[0] + c.dist*cp*Math.sin(c.yaw), c.target[1] + c.dist*Math.sin(c.pitch), c.target[2] + c.dist*cp*Math.cos(c.yaw)]; }
   /* size the canvas and point the camera */
   _sync(){
-    const cv = this.cv, r = this.r, dpr = Math.min(COARSE ? 1.25 : 1.5, window.devicePixelRatio || 1), w = Math.max(1, cv.clientWidth), h = Math.max(1, cv.clientHeight);
+    const cv = this.cv, r = this.r, dpr = this._pr || Math.min(COARSE ? 1.25 : 1.5, window.devicePixelRatio || 1), w = Math.max(1, cv.clientWidth), h = Math.max(1, cv.clientHeight);
     if (this._w != w || this._h != h || this._d != dpr){
       this._w = w; this._h = h; this._d = dpr;
       r.setPixelRatio(dpr); r.setSize(w, h, false);
@@ -308,6 +308,32 @@ class View3D {
       this._t = setTimeout(() => { if (!this._anim && this.cv.isConnected && this.cv.clientWidth) try { this._draw(true); } catch(err){ console.error(err); this.aoOn = false; } }, 250);
     };
     requestAnimationFrame(this._tick);
+  }
+  /* "Photo": one picture in high quality, made only when asked (never slows the normal 3D):
+     up to ~3000 px wide, big sharp shadow map, ambient occlusion with many samples. Returns a JPEG data URL. */
+  photo(maxW = COARSE ? 2000 : 3200){
+    const r = this.r, w = Math.max(1, this.cv.clientWidth), h = Math.max(1, this.cv.clientHeight);
+    const lim = r.capabilities.maxRenderbufferSize || 4096, ratio = Math.max(1, Math.min(3, maxW / w, lim / Math.max(w, h)));
+    this._cur = null; this._step(0);                         // the camera where it was put, no gliding
+    const sh = this.sun.shadow, oldMap = sh.mapSize.x, big = COARSE ? 2048 : 4096;
+    let url = null, comp = null;
+    try { comp = this._ao(); } catch(err){ console.warn('3D photo: no ambient occlusion', err); }
+    try {
+      this._pr = ratio; this._w = 0;
+      if (comp){ this.ao.updateGtaoMaterial({samples:32}); this.ao.updatePdMaterial({samples:16}); }
+      if (sh.map){ sh.map.dispose(); sh.map = null; } sh.mapSize.set(big, big); this.shadowDirty = true; this._shadowOnce = false;
+      const e = this._sync(); Object.values(this.groups).forEach(g => { g.obj.visible = !!g.n && !(g.visible && !g.visible(e)); });
+      this.lines.visible = false;
+      this._draw(false);                                      // shadows
+      if (comp){ comp.render(); } else r.render(this.scene, this.camera);
+      url = this.cv.toDataURL('image/jpeg', 0.92);
+    } finally {
+      this.lines.visible = true; this._pr = 0;
+      if (sh.map){ sh.map.dispose(); sh.map = null; } sh.mapSize.set(oldMap, oldMap); this.shadowDirty = true; this._shadowOnce = false;
+      if (comp){ this.ao.updateGtaoMaterial({samples:12}); this.ao.updatePdMaterial({samples:12}); }
+      this._w = 0; this.render();
+    }
+    return url;
   }
   _ao(){
     if (!this.comp){

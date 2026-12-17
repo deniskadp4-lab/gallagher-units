@@ -9,7 +9,7 @@ const KEY = 'gkUnits1';
 /* ---------- state ---------- */
 const DEF = {
   tab:'units',
-  S:{style:'shaker', door:'sage', handleType:'bar', handle:'brass', worktop:'quartzW', carcass:'vintage', wall:'cream', floor:'oak', wt:40, plinth:150, wallAuto:true, wallTop:2295},
+  S:{style:'shaker', door:'sage', handleType:'bar', handle:'brass', worktop:'quartzW', carcass:'kr5507', wall:'cream', floor:'oak', wt:40, plinth:150, wallAuto:true, wallTop:2295},
   room:{L:4000, W:3000, H:2400},
   cat:{t:'base', sz:{}},
   units:null, sel:null, vm:'both', seq:1
@@ -19,6 +19,23 @@ try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) st = Obj
 let saveT = 0;
 const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch(e){} }, 250); };
 const S = () => st.S;
+/* "Photo": a high-quality picture of the 3D view, shown big with a Save button */
+function takePhoto(view, name){
+  if (!view){ toast('3D is not available here'); return; }
+  toast('Making the photo…', 4000);
+  setTimeout(() => {
+    let url = null; try { url = view.photo(); } catch(err){ console.error(err); }
+    if (!url){ toast('Sorry, the photo did not work on this device'); return; }
+    let box = $('photoBox');
+    if (!box){ box = document.createElement('div'); box.id = 'photoBox'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Photo'); document.body.appendChild(box);
+      box.addEventListener('click', e => { if (e.target == box || e.target.id == 'photoClose') box.hidden = true; });
+      document.addEventListener('keydown', e => { if (e.key == 'Escape' && !box.hidden) box.hidden = true; }); }
+    const d = new Date(), file = `Gallagher ${name} ${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.jpg`;
+    box.innerHTML = `<div class="pbody"><img src="${url}" alt="Photo of the 3D view"><div class="pbar">
+      <a class="btn" href="${url}" download="${esc(file)}">Save image</a><button class="btn ghost" id="photoClose" type="button">Close</button></div></div>`;
+    box.hidden = false; toast('Photo ready', 1500);
+  }, 60);
+}
 function toast(t, ms){ const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), ms || 2200); }
 
 /* sizes of a type in the catalogue (what "Add" uses) */
@@ -252,12 +269,13 @@ function renderCat(){
     <div class="card"><h3>Finish</h3>${finishHTML()}</div>
    </div>
    <div class="draw"><div class="chips" id="catView">${[['draw','Drawing'],['fronts','3D'],['bare','3D without fronts'],['open','3D doors open']]
-      .map(([k, l]) => `<button class="chip" data-cv="${k}" aria-pressed="${(st.cat.view || 'draw') == k}">${l}</button>`).join('')}</div>
+      .map(([k, l]) => `<button class="chip" data-cv="${k}" aria-pressed="${(st.cat.view || 'draw') == k}">${l}</button>`).join('')}${(st.cat.view || 'draw') != 'draw' ? '<button class="btn small" id="catPhoto" type="button" title="High-quality picture you can save">Photo</button>' : ''}</div>
      <div id="catDraw" style="width:100%">${(st.cat.view || 'draw') == 'draw' ? GU.elevationSVG(u, S()) : ''}</div></div>`;
   bindSize($('catMain'), 'cat', () => catSize(t),(f, v) => { st.cat.sz[t] = Object.assign(catSize(t), {[f]:v}); save(); renderCat(); });
   $('catAdd').onclick = () => { addUnit(t); setTab('room'); };
   document.querySelectorAll('#catView .chip').forEach(b => b.onclick = () => { st.cat.view = b.dataset.cv; save(); renderCat(); });
   if ((st.cat.view || 'draw') != 'draw') cat3D(u);
+  if ($('catPhoto')) $('catPhoto').onclick = () => takePhoto(catView, UNITS[t].label);
 }
 
 /* ---------- units: one unit in 3D (with fronts, without fronts, doors open) ---------- */
@@ -588,6 +606,7 @@ function bindRoomInputs(){
   $('camFront').onclick = () => { Object.assign(view.cam, {yaw:0, pitch:0.08}); fitCam(true); };
   $('camPersp').onclick = () => { Object.assign(view.cam, {yaw:-0.55, pitch:0.42}); fitCam(true); };
   $('openBtn').onclick = toggleOpen;
+  $('photoBtn').onclick = () => { ensureView(); takePhoto(view, 'kitchen'); };
   $('openBtn').setAttribute('aria-pressed', !!S().open);
   $('camTop').onclick =() => { Object.assign(view.cam, {yaw:0, pitch:1.5}); fitCam(true); };
 }
@@ -880,7 +899,7 @@ if (st.units){ st.units = st.units.filter(u => UNITS[u.t]); st.units.forEach(fix
 if (!UNITS[st.cat.t]) st.cat.t = 'base';
 if (st.pal && !UNITS[st.pal]) st.pal = null;
 // carcass default is now Kronospan Grey Vintage Oak 5507 SN (Denis, 2026-12-17: the board Gallagher works with): move older saved settings over once
-if (!S().cv4 || !GU.COLORS.carcass[S().carcass]){ S().carcass = 'vintage'; S().cv3 = S().cv4 = true; save(); }
+if (!S().cv4 || !GU.COLORS.carcass[S().carcass]){ S().carcass = 'kr5507'; S().cv3 = S().cv4 = true; save(); }
 Object.keys(st.cat.sz).forEach(t => { if (!UNITS[t]) delete st.cat.sz[t]; });
 renderTypes(); renderCat(); bindRoomInputs(); applyVM();
 if (st.units == null){ st.units = []; setTab(st.tab); example(); }
