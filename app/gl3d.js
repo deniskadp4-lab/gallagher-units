@@ -232,6 +232,13 @@ class View3D {
     if (sceneOf == this.scene) this.shadowDirty = true;
     return this.groups[name] = {obj, scene:sceneOf};
   }
+  removeGroup(name){
+    const old = this.groups[name]; if (!old) return;
+    old.scene.remove(old.obj); old.obj.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isLineSegments) o.material.dispose(); });
+    if (old.scene == this.scene) this.shadowDirty = true;
+    delete this.groups[name]; delete this._static[name];
+    Object.keys(this.movers).forEach(id => { if (this.movers[id].g == name) delete this.movers[id]; });
+  }
   /* boxes: {x0,x1,y0,y1,z0,z1,c,tag} ; visible: function(eye) -> bool (room shell: floor and walls) */
   setGroup(name, boxes, visible){
     const M = this.mats, shell = !!visible, stat = [], mv = {};

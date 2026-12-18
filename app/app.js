@@ -518,7 +518,7 @@ window.addEventListener('pointermove', e => {
     if (!p.u){ p.u = prep(Object.assign({id:st.seq++, t, r:0, x:0, z:0}, catSize(t))); units().push(p.u); st.sel = p.u.id; }
     const bb = bboxOf(p.u);
     moveTo(p.u, Math.round(spot[0] - (bb.x1 - bb.x0)/2), Math.round(spot[1] - (bb.z1 - bb.z0)/2), true);
-    redrawRoom(true, true);
+    dragRedraw();
 });
 {
   const end = e => {
@@ -872,7 +872,7 @@ $('plan').addEventListener('pointermove', e => {
   // a small wobble of the finger is still a tap: the unit only moves after 6 px
   if (!pd.moved){ if (Math.hypot(e.clientX - pd.sx, e.clientY - pd.sy) < 6) return; pd.moved = true; closeMenu(); }
   const p = svgPt($('planSvg'), e);
-  moveGroup(pd.u, pd.grp, () => moveTo(pd.u, Math.round(p.x - pd.ox), Math.round(p.y - pd.oz), true)); redrawRoom(true, true);
+  moveGroup(pd.u, pd.grp, () => moveTo(pd.u, Math.round(p.x - pd.ox), Math.round(p.y - pd.oz), true)); dragRedraw();
 });
 $('plan').addEventListener('pointerup', e => {
   if (ppan){ const tap = !ppan.moved; ppan = null; if (tap && st.sel != null){ st.sel = null; unpickAll(); closeMenu(); redrawRoom(); } return; }   // a tap on empty space
@@ -910,12 +910,14 @@ function build3D(){
   view.setGroup('wF', [{x0:-t, x1:R.L + t, y0:0, y1:R.H, z0:R.W, z1:R.W + t, c:wc}], e => e[2] < R.W);
   view.setGroup('wL', [{x0:-t, x1:0, y0:0, y1:R.H, z0:-t, z1:R.W + t, c:wc}], e => e[0] > 0);
   view.setGroup('wR', [{x0:R.L, x1:R.L + t, y0:0, y1:R.H, z0:-t, z1:R.W + t, c:wc}], e => e[0] < R.L);
-  // doors and drawers drawn shut, each one can open with an animation (click it, or "Open doors")
-  const s3 = Object.assign({}, s, {open:false, anim:true, lite:true});
-  const boxes = []; units().forEach(u => boxes.push(...GU.worldBoxes(prep(u), s3)));
-  view.setGroup('units', boxes);
-  view.moverGroups().forEach(k => { if (roomOpen[k]) view.openGroup(k, true, true); });
-  view.setLines('edges', boxes.filter(b => /front|top|carcass|plinth/.test(b.tag)), null, true);
+  // doors and drawers drawn shut, each one can open with an animation (click it, or "Open doors").
+  // Every unit is its own 3D group, built again only when it changed (moving one unit stays smooth).
+  const s3 = Object.assign({}, s, {open:false, anim:true, lite:true}), sk = JSON.stringify(s3), built = view._built || (view._built = {}), seen = new Set();
+  units().forEach(u => { prep(u); const name = 'u' + u.id, key = JSON.stringify(u) + sk; seen.add(name);
+    if (built[name] === key) return; built[name] = key;
+    view.setGroup(name, GU.worldBoxes(u, s3));
+    new Set(Object.values(view.movers).filter(r => r.g == name).map(r => r.grp)).forEach(k => { if (roomOpen[k]) view.openGroup(k, true, true); }); });
+  Object.keys(built).forEach(n => { if (!seen.has(n)){ view.removeGroup(n); delete built[n]; } });
   buildSel();
 }
 function buildSel(){
@@ -974,7 +976,7 @@ function bind3D(){
     if (!drag.moved){ if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 6) return; drag.moved = true; if (drag.k == 'unit') closeMenu(); }
     if (drag.k == 'unit'){
       const p = GL3D.hitPlaneY(view.ray(e.clientX, e.clientY), drag.y); if (!p) return;
-      moveGroup(drag.u, drag.grp, () => moveTo(drag.u, Math.round(p[0] - drag.ox), Math.round(p[2] - drag.oz), true)); redrawRoom(true, true); return;
+      moveGroup(drag.u, drag.grp, () => moveTo(drag.u, Math.round(p[0] - drag.ox), Math.round(p[2] - drag.oz), true)); dragRedraw(); return;
     }
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
     const c = view.cam;
@@ -1014,7 +1016,11 @@ document.addEventListener('keydown', e => {
 });
 
 /* ---------- redraw ---------- */
+/* while a unit is dragged: draw at most once a frame */
+let dragRaf = 0;
+function dragRedraw(){ if (!dragRaf) dragRaf = requestAnimationFrame(() => { dragRaf = 0; redrawRoom(true, true); }); }
 function redrawRoom(geom, fast){
+  if (dragRaf){ cancelAnimationFrame(dragRaf); dragRaf = 0; }
   if (!$('room').classList.contains('on')) return;
   const bad = clashes();
   renderPlan(bad);
