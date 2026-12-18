@@ -694,6 +694,7 @@ function shelfPlan(u){
       [50, 355].forEach(h => { const yy = h * H / 720; out.holes.push({y:yy, z:SINK_BACK + 6, d:3}); out.pins.push({y:yy, z:SINK_BACK + 6, clip:1}); });
       break; }
     case 'tallLarder': {
+      if (u.t == 'broomLarder'){ out.sh.push({y:H - 2*T - 329, z0:zb, z1:D - 2, k:'fix'}); break; }   // broom larder (Denis): one shelf high at the top only
       // Denis: only 3 full-depth (525) shelves: bottom, top and one fixed high under the top (at the
       // fridge-housing shelf line: 329 clear above it, 1780 on 2145). Below it 5 loose shelves on a
       // multibore row of 11 holes, evenly spaced; the shelves sit on every second hole.

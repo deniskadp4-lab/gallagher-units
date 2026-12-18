@@ -782,7 +782,7 @@ function renderPlan(bad){
     // front edge
     const a = GU.toWorld(u, 0, u.D), b2 = GU.toWorld(u, u.W, u.D);
     if (!d.L) h += `<path d="M${a[0]} ${a[1]}L${b2[0]} ${b2[1]}" stroke="${stroke}" stroke-width="${sel ? 22 : 14}"/>`;
-    const short = {base:'B',drawer:'DR',hob:'HOB',sink:'SINK',ovenBase:'OV',cornerBase:'CNR',binUnit:'BIN',blindCorner:'BLIND',wall:'W',cornerWall:'W-CNR',cornerLarder:'L-CNR',shallowWall:'W-SH',topBox:'TOP',tallLarder:'LARDER',tallFridge:'FRIDGE',tallOven:'OVEN',tallDisplay:'BIFOLD',amFridge:'AM FRIDGE',
+    const short = {base:'B',drawer:'DR',hob:'HOB',sink:'SINK',ovenBase:'OV',cornerBase:'CNR',binUnit:'BIN',blindCorner:'BLIND',wall:'W',cornerWall:'W-CNR',cornerLarder:'L-CNR',broomLarder:'BROOM',shallowWall:'W-SH',topBox:'TOP',tallLarder:'LARDER',tallFridge:'FRIDGE',tallOven:'OVEN',tallDisplay:'BIFOLD',amFridge:'AM FRIDGE',
       golaBase:'G-B',golaDrawer:'G-DR',golaSink:'G-SINK',golaOvenBase:'G-OV',golaWall:'G-W',golaTall:'G-LARDER'}[u.t] || 'UNIT';
     const size = u.W + (u.W2 ? '/' + u.W2 : '');
     /* label in two lines, turned along the unit. Wall units (and units on the worktop): in the

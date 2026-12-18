@@ -45,7 +45,7 @@ for H in (1965, 2145, 2150, 2155):
         for name, L in SUP.items():
             for c in itertools.product(sorted(set(L), reverse=True), repeat=n):
                 s = sum(c) + 2.5 * n
-                if H - 5 <= s <= H and min(c) >= 283:
+                if H - 5 <= s <= H and min(c) >= 700:   # no small doors on a larder (Denis: 283 / 355 look bad)
                     res.setdefault((c, H - s), []).append(name)
     for (c, x), sup in sorted(res.items(), key=lambda r: (r[0][1], len(r[0][0]), [-h for h in r[0][0]])):
         doors.append({'H': H, 'd': list(c), 'sup': ', '.join(sup), 'x': x})
