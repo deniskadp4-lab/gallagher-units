@@ -229,6 +229,7 @@ function sizeControls(t, sz, scope){
   if (d.doorSel){
     const L = GU.doorOptions(sz), cur = GU.doorsOf(sz);
     if (!cur && d.ff) h += `<p class="warn">No standard door set (OS Doors, Uform, Springhill) for this fridge at ${sz.H}. Choose another height.</p>`;
+    if (cur && d.ff && GU.ffOf(sz) == '1' && cur.d.length > 1) h += `<p class="hint">Single fridge / freezer: the doors in front of the appliance are joined and open together (one appliance door).</p>`;
     if (cur) h += `<label class="f" for="${scope}drs">Door heights, top → bottom (standard door sizes)</label><select id="${scope}drs" data-${scope}="doors">${L.map(o => `<option value="${GU.doorKey(o)}" ${o == cur ? 'selected' : ''}>${esc(GU.doorLabel(o))}</option>`).join('')}</select>`;
   }
   if (!d.hStd.includes(sz.H)) h += `<p class="warn">${sz.H} is not one of the standard heights.</p>`;

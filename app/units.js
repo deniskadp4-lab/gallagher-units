@@ -776,6 +776,8 @@ function moveSteps(f, u){
 function moveId(f, u){
   if (UNITS[u.t].L && (f.k == 'door' || f.gut)) return {id:'h' + f.face};          // corner door + its gutter
   if (f.fold) return {id:'fold' + f.fold.hx + ':' + f.fold.i, grp:'fold' + f.fold.hx}; // the two leaves open together
+  // single fridge / freezer: the doors in front of the appliance are joined (one appliance door), they open together
+  if (u.t == 'tallFridge' && ffOf(u) == '1' && f.y < 18 + FRIDGE.h - 50) return {id:f.face + ':' + f.x + ':' + f.y, grp:'fridge'};
   return {id:f.face + ':' + f.x + ':' + f.y};
 }
 

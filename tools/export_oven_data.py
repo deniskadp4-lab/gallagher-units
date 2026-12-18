@@ -53,11 +53,12 @@ for H in (1965, 2145, 2150, 2155):
 # Door sets for the tall fridge housing (Denis): the integrated appliance is 1772 high on the 18 bottom
 # (top 1790). Furniture doors go on the appliance doors (door-on-door), so:
 #   70/30: freezer (bottom) door 715, fridge door above it reaching past the appliance top;
-#   50/50: freezer door 895 / 900, the same;  single fridge or freezer: one door reaching past the top.
+#   50/50: freezer door 895 / 900, the same;  single fridge or freezer (one appliance door): one door past
+#   the top, or the same two-door sets as 70/30 and 50/50 with the two doors joined (Denis).
 # An optional small door above (140-450). Each set uses one supplier's standard sizes only
 # (Springhill 2027 standard sets: 1245+715 / 1060+900 on 1970, 1430+715 / 1245+900 / 2150 on 2155).
 APP_TOP = 18 + 1772
-FF = {'70': [715], '50': [895, 900], '1': [None]}
+FF = {'70': [715], '50': [895, 900], '1': [None, 715, 895, 900]}
 fridge = []
 for H in (1965, 2145, 2150, 2155):
     res = {}
