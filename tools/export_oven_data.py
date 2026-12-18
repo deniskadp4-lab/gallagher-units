@@ -55,7 +55,7 @@ for H in (1965, 2145, 2150, 2155):
 #   70/30: freezer (bottom) door 715, fridge door above it reaching past the appliance top;
 #   50/50: freezer door 895 / 900, the same;  single fridge or freezer (one appliance door): one door past
 #   the top, or the same two-door sets as 70/30 and 50/50 with the two doors joined (Denis).
-# An optional small door above (140-450). Each set uses one supplier's standard sizes only
+# No small door above (Denis). Each set uses one supplier's standard sizes only
 # (Springhill 2027 standard sets: 1245+715 / 1060+900 on 1970, 1430+715 / 1245+900 / 2150 on 2155).
 APP_TOP = 18 + 1772
 FF = {'70': [715], '50': [895, 900], '1': [None, 715, 895, 900]}
@@ -70,7 +70,7 @@ for H in (1965, 2145, 2150, 2155):
                 for fd in S:
                     low = [fd, fz] if fz else [fd]
                     if sum(low) + 2.5*(len(low) - 1) < APP_TOP: continue     # must cover the whole appliance
-                    for top in [None] + [t for t in S if 140 <= t <= 450]:
+                    for top in [None]:   # no small door on top (Denis: no small doors, as on the larder)
                         c = ([top] if top else []) + low
                         s = sum(c) + 2.5 * len(c)
                         if H - 5 <= s <= H:
