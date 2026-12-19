@@ -203,7 +203,7 @@ button,.chip,.sw{touch-action:manipulation}
     <button data-tab="units">Units</button>
     <button data-tab="room">Room planner</button>
     <button data-tab="oven">Oven tall units</button>
-    <button data-tab="orders">Orders</button>
+    <button data-tab="orders">Plans</button>
   </nav>
 </header>
 <main>
@@ -249,7 +249,8 @@ button,.chip,.sw{touch-action:manipulation}
         <button class="chip" id="openBtn" aria-pressed="false" title="Open all doors and drawers (O)">Open doors</button>
         <button class="btn small" id="photoBtn" type="button" title="High-quality picture you can save">Photo</button>
         <span class="ordTag" id="ordTag"></span>
-        <button class="btn small" id="saveOrderBtn" type="button" title="Save this kitchen as a customer order">Save order</button>
+        <button class="btn small" id="saveOrderBtn" type="button" title="Save this kitchen plan">Save plan</button>
+        <button class="btn ghost small" id="openPlanBtn" type="button" title="Open a saved plan">Open plan</button>
         <button class="btn ghost small" id="exBtn">Example kitchen</button>
         <button class="btn danger small" id="clrBtn">Clear room</button>
       </div>
@@ -263,14 +264,14 @@ button,.chip,.sw{touch-action:manipulation}
 
   <section id="orders">
     <div class="orders">
-      <h2>Orders</h2>
+      <h2>Saved plans</h2>
       <div class="otool">
-        <input type="search" id="ordSearch" placeholder="Search by customer name or job number" aria-label="Search orders">
-        <button class="btn ghost small" id="ordImport" type="button">Import order file</button>
+        <input type="search" id="ordSearch" placeholder="Search by customer name or job number" aria-label="Search plans">
+        <button class="btn ghost small" id="ordImport" type="button">Import plan file</button>
         <input type="file" id="ordFile" accept=".json,application/json" hidden>
       </div>
       <div class="olist" id="ordList"></div>
-      <p class="hint">Orders are kept on this computer (in this browser). To move an order to another office PC: Export it here, copy the file, and on the other PC press Import order file.</p>
+      <p class="hint">Plans are kept on this computer (in this browser). To move a plan to another office PC: Export it here, copy the file, and on the other PC press Import plan file.</p>
     </div>
   </section>
 

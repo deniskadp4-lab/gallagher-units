@@ -1188,7 +1188,7 @@ document.addEventListener('keydown', e => { if (e.key == 'Escape' && !$('modal')
 /* Save order: customer name (required), job number, date (today), notes */
 function saveOrderDialog(){
   const o = curOrder() || {}, v = k => esc(o[k] || '');
-  modal(`<h3 id="modalTitle">${o.id ? 'Save order' : 'Save as a new order'}</h3>
+  modal(`<h3 id="modalTitle">${o.id ? 'Save plan' : 'Save as a new plan'}</h3>
     <p class="hint" style="margin-top:0">Saves the whole kitchen: room size, windows and doors, all units, doors and finishes.</p>
     <label class="f" for="oName">Customer name *</label><input type="text" id="oName" value="${v('name')}" autocomplete="off">
     <div class="row"><div><label class="f" for="oJob">Job number</label><input type="text" id="oJob" value="${v('job')}" autocomplete="off"></div>
@@ -1196,8 +1196,8 @@ function saveOrderDialog(){
     <label class="f" for="oNotes">Notes</label><textarea id="oNotes">${v('notes')}</textarea>
     <p class="warn" id="oErr" hidden>Please type the customer name.</p>
     <div class="btns"><button type="button" class="btn ghost" id="oCancel">Cancel</button>
-      ${o.id ? `<button type="button" class="btn ghost" id="oNew">Save as new order</button>` : ''}
-      <button type="button" class="btn" id="oSave">${o.id ? 'Save changes' : 'Save order'}</button></div>`, m => {
+      ${o.id ? `<button type="button" class="btn ghost" id="oNew">Save as new plan</button>` : ''}
+      <button type="button" class="btn" id="oSave">${o.id ? 'Save changes' : 'Save plan'}</button></div>`, m => {
     const go = asNew => {
       const name = m.querySelector('#oName').value.trim();
       if (!name){ m.querySelector('#oErr').hidden = false; m.querySelector('#oName').focus(); return; }
@@ -1206,7 +1206,7 @@ function saveOrderDialog(){
         notes:m.querySelector('#oNotes').value.trim(), saved:now, data:kitchenData()});
       if (!keep) all.push(rec);
       if (!storeOrders(all)) return;
-      markClean(rec.id); closeModal(); renderOrders(); toast(`Order saved: ${name}`);
+      markClean(rec.id); closeModal(); renderOrders(); toast(`Plan saved: ${name}`);
     };
     m.querySelector('#oCancel').onclick = closeModal;
     m.querySelector('#oSave').onclick = () => go(false);
@@ -1215,11 +1215,12 @@ function saveOrderDialog(){
   });
 }
 $('saveOrderBtn').onclick = saveOrderDialog;
+$('openPlanBtn').onclick = () => setTab('orders');
 /* open an order: its kitchen goes into the Room planner */
 function openOrder(id){
   const o = loadOrders().find(x => x.id == id); if (!o) return;
   if (st.order && st.order.id == id && !isDirty()){ setTab('room'); return; }
-  if (isDirty() && !confirm('The room has changes that are not saved.\n\nOpen this order anyway? The changes will be lost.')) return;
+  if (isDirty() && !confirm('The room has changes that are not saved.\n\nOpen this plan anyway? The changes will be lost.')) return;
   const k = JSON.parse(JSON.stringify(o.data || {}));
   st.room = Object.assign({}, DEF.room, k.room); st.units = (k.units || []).filter(u => UNITS[u.t]).map(u => prep(u));
   st.seq = Math.max(k.seq || 1, ...st.units.map(u => u.id + 1)); st.S = Object.assign({}, DEF.S, k.S);
@@ -1230,29 +1231,29 @@ function openOrder(id){
 function duplicateOrder(id){
   const all = loadOrders(), o = all.find(x => x.id == id); if (!o) return;
   const now = new Date().toISOString(), c = Object.assign(JSON.parse(JSON.stringify(o)), {id:newId(), name:o.name + ' (copy)', created:now, saved:now});
-  all.push(c); if (storeOrders(all)){ renderOrders(); toast('Order copied'); }
+  all.push(c); if (storeOrders(all)){ renderOrders(); toast('Plan copied'); }
 }
 function deleteOrder(id){
   const all = loadOrders(), o = all.find(x => x.id == id); if (!o) return;
-  if (!confirm(`Delete the order "${o.name}"${o.job ? ' (' + o.job + ')' : ''}?\n\nThis cannot be undone. (Export it first if you want to keep a copy.)`)) return;
-  if (storeOrders(all.filter(x => x.id != id))){ if (st.order && st.order.id == id){ st.order.id = null; save(); } renderOrders(); orderTag(); toast('Order deleted'); }
+  if (!confirm(`Delete the plan "${o.name}"${o.job ? ' (' + o.job + ')' : ''}?\n\nThis cannot be undone. (Export it first if you want to keep a copy.)`)) return;
+  if (storeOrders(all.filter(x => x.id != id))){ if (st.order && st.order.id == id){ st.order.id = null; save(); } renderOrders(); orderTag(); toast('Plan deleted'); }
 }
-const fileName = o => `Gallagher order ${[o.job, o.name].filter(Boolean).join(' ')}`.replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.json';
+const fileName = o => `Gallagher plan ${[o.job, o.name].filter(Boolean).join(' ')}`.replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.json';
 function exportOrder(id){
   const o = loadOrders().find(x => x.id == id); if (!o) return;
-  const blob = new Blob([JSON.stringify({gallagherOrder:1, order:o}, null, 1)], {type:'application/json'});
+  const blob = new Blob([JSON.stringify({gallagherPlan:1, plan:o}, null, 1)], {type:'application/json'});
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fileName(o); document.body.appendChild(a); a.click();
-  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); toast('Order file saved (look in Downloads)');
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); toast('Plan file saved (look in Downloads)');
 }
 $('ordImport').onclick = () => $('ordFile').click();
 $('ordFile').onchange = e => {
   const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
   const r = new FileReader();
   r.onload = () => {
-    let o = null; try { const j = JSON.parse(r.result); o = j && j.gallagherOrder ? j.order : null; } catch(err){}
-    if (!o || !o.data || !Array.isArray(o.data.units)){ toast('This file is not a Gallagher order'); return; }
+    let o = null; try { const j = JSON.parse(r.result); o = j && j.gallagherPlan ? j.plan : j && j.gallagherOrder ? j.order : null; } catch(err){}
+    if (!o || !o.data || !Array.isArray(o.data.units)){ toast('This file is not a Gallagher plan'); return; }
     const all = loadOrders(), now = new Date().toISOString();
-    o = Object.assign(o, {id:all.some(x => x.id == o.id) || !o.id ? newId() : o.id, imported:now, name:o.name || 'Imported order'});
+    o = Object.assign(o, {id:all.some(x => x.id == o.id) || !o.id ? newId() : o.id, imported:now, name:o.name || 'Imported plan'});
     all.push(o); if (storeOrders(all)){ renderOrders(); toast(`Imported: ${o.name}`); }
   };
   r.readAsText(f);
@@ -1266,12 +1267,12 @@ function renderOrders(){
   const n = loadOrders().length;
   box.innerHTML = L.length ? L.map(o => `<div class="orow${o.id == cur ? ' cur' : ''}"><div class="oinfo"><b>${esc(o.name)}</b>${o.job ? ` · Job ${esc(o.job)}` : ''}${o.id == cur ? ' · <span style="color:var(--cu2)">open in the Room planner</span>' : ''}
       <div>Date ${esc(niceDate(o.date))} · ${(o.data && o.data.units || []).length} units · saved ${esc(niceDate(o.saved))}${o.notes ? ' · ' + esc(o.notes.slice(0, 80)) + (o.notes.length > 80 ? '…' : '') : ''}</div></div>
-      <div class="btns"><button type="button" class="btn small" data-oact="open" data-id="${o.id}">Open</button>
+      <div class="btns"><button type="button" class="btn small" data-oact="open" data-id="${o.id}">Open plan</button>
         <button type="button" class="btn ghost small" data-oact="print" data-id="${o.id}">Print / PDF</button>
         <button type="button" class="btn ghost small" data-oact="dup" data-id="${o.id}">Duplicate</button>
         <button type="button" class="btn ghost small" data-oact="exp" data-id="${o.id}">Export</button>
         <button type="button" class="btn danger small" data-oact="del" data-id="${o.id}">Delete</button></div></div>`).join('')
-    : `<p class="hint">${n ? 'No order matches the search.' : 'No orders yet. In the Room planner press "Save order".'}</p>`;
+    : `<p class="hint">${n ? 'No plan matches the search.' : 'No saved plans yet. In the Room planner press "Save plan".'}</p>`;
   box.querySelectorAll('[data-oact]').forEach(b => b.onclick = () => ({open:openOrder, print:printOrder, dup:duplicateOrder, exp:exportOrder, del:deleteOrder})[b.dataset.oact](b.dataset.id));
 }
 $('ordSearch').oninput = renderOrders;
@@ -1306,7 +1307,7 @@ function printOrder(id){
   const layerOrder = {base:0, tall:1, wall:2, counter:3, floor:4};
   U.sort((a, b) => (layerOrder[UNITS[a.t].layer] ?? 9) - (layerOrder[UNITS[b.t].layer] ?? 9) || (a.id - b.id));
   const opens = (R.open || []).map(w => `${w.k == 'window' ? 'Window' : 'Door'} ${w.w} × ${w.h} on the ${WALLS[w.wall][0].toLowerCase()}, ${w.x} from the ${WALLS[w.wall][1] == 'x' ? 'left' : 'back'} wall${w.k == 'window' ? ', ' + w.y + ' from the floor' : ''}`);
-  $('printSheet').innerHTML = `<div class="ph"><div><h1>${esc(o ? o.name : 'Kitchen (not saved)')}</h1><div>Gallagher Kitchens · kitchen order</div></div><img src="../assets/gallagher-logo-copper.png" alt=""></div>
+  $('printSheet').innerHTML = `<div class="ph"><div><h1>${esc(o ? o.name : 'Kitchen (not saved)')}</h1><div>Gallagher Kitchens · kitchen plan</div></div><img src="../assets/gallagher-logo-copper.png" alt=""></div>
     <table class="meta"><tr><td>Customer</td><td><b>${esc(o ? o.name : '')}</b></td></tr><tr><td>Job number</td><td>${esc(o && o.job || '')}</td></tr>
       <tr><td>Date</td><td>${esc(niceDate(o ? o.date : today()))}</td></tr>${o && o.notes ? `<tr><td>Notes</td><td>${esc(o.notes).replace(/\n/g, '<br>')}</td></tr>` : ''}
       <tr><td>Room</td><td>${R.L} × ${R.W}, height ${R.H} mm${opens.length ? '<br>' + opens.map(esc).join('<br>') : ''}</td></tr></table>
