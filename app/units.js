@@ -178,7 +178,20 @@ function golaFronts(u){
   return out;
 }
 
-function fronts(u){
+/* single doors (one door across the unit): hinge side chosen in the room planner (Denis).
+   u.hand 'L' = hinges on the left (handle right, the default), 'R' = hinges on the right. */
+const NO_HAND = {blindCorner:1, amFridge:1, tallDisplay:1};
+function singleDoors(u, list){
+  if (CORNER_L[u.t] || NO_HAND[kindOf(u)] || NO_HAND[u.t]) return [];
+  return list.filter(f => (f.k == 'door' || f.k == 'glass') && !f.fold && !f.gut && f.face == 'A' && f.w >= u.W - 6);
+}
+function handed(u, list){
+  if (u.hand == 'L' || u.hand == 'R') singleDoors(u, list).forEach(f => { f.side = u.hand == 'R' ? 'L' : 'R'; });
+  return list;
+}
+const hasSingleDoor = u => singleDoors(u, fronts(u)).length > 0;
+function fronts(u){ return handed(u, fronts0(u)); }
+function fronts0(u){
   const {W, H, D} = u, t = kindOf(u), W2 = u.W2 || W, top = H - 2*G, out = [];   // fronts: bottom flush, 5 mm gap at the top (Denis): 720 → 715, 575 → 570, 900 → 895
   if ((UNITS[u.t] || {}).gola) return golaFronts(u);
   const add = (list, face='A') => list.forEach(f => out.push(Object.assign(f, {face})));
@@ -1000,5 +1013,5 @@ const mm = v => String(Math.round(v * 10) / 10);
 function dimVL(x, y0, y1, t){ return `<path d="M${x} ${y0}V${y1}M${x-10} ${y0}H${x+10}M${x-10} ${y1}H${x+10}" stroke="var(--mute)" stroke-width="1.5" opacity=".8"/><text x="${x-12}" y="${(y0+y1)/2+10}" text-anchor="end" font-size="28" fill="var(--mute)">${t}</text>`; }
 function dimV(x, y0, y1, t, small){ return `<path d="M${x} ${y0}V${y1}M${x-14} ${y0}H${x+14}M${x-14} ${y1}H${x+14}" stroke="var(--mute)" stroke-width="2"/><text x="${x+16}" y="${(y0+y1)/2+14}" font-size="${small?30:40}" font-weight="${small?400:600}" fill="${small?'var(--mute)':'var(--ink)'}">${t}</text>`; }
 
-window.GU = {FF_TYPES, G, DT, COLORS, RANGES, GOLA_C, kindOf, drawerSets, drawerSet, drawerSetLabel, zoneOf, finishOf, fronts, parts, worldBoxes, footprint, bbox, extents, toWorld, elevationSVG, ovenOf, ovenKind, ovenLabel, doorOptions, doorsOf, ffOf, cornerHandle, shelfPlan, shelfInfo, hingeYs, doorKey, doorLabel, cornerCalc, cornerLeg, CV, displayDoors};
+window.GU = {FF_TYPES, hasSingleDoor, G, DT, COLORS, RANGES, GOLA_C, kindOf, drawerSets, drawerSet, drawerSetLabel, zoneOf, finishOf, fronts, parts, worldBoxes, footprint, bbox, extents, toWorld, elevationSVG, ovenOf, ovenKind, ovenLabel, doorOptions, doorsOf, ffOf, cornerHandle, shelfPlan, shelfInfo, hingeYs, doorKey, doorLabel, cornerCalc, cornerLeg, CV, displayDoors};
 })();

@@ -708,7 +708,14 @@ function selDoorHTML(u){
   return `<div class="zone" style="margin-top:10px"><b>Door of this unit</b>
     ${rangeSelect('data-ufin="style"', u.style || '', `As the ${zone} units`)}
     ${swatches('u:door', u.door || '', fin.style, `As the ${zone} units`)}
-    <p class="hint" style="margin:3px 0 0">${esc(GU.RANGES[fin.style].name)} · <b>${esc(C[fin.door][0])}</b>${u.door || u.style ? '' : ` (as the ${zone} units)`}</p></div>`;
+    <p class="hint" style="margin:3px 0 0">${esc(GU.RANGES[fin.style].name)} · <b>${esc(C[fin.door][0])}</b>${u.door || u.style ? '' : ` (as the ${zone} units)`}</p></div>` + handHTML(u);
+}
+/* single door: which side the hinges are on (Denis) */
+function handHTML(u){
+  if (!GU.hasSingleDoor(u)) return '';
+  const h = u.hand == 'R' ? 'R' : 'L';
+  return `<label class="f">Door opening</label><div class="chips">${[['L', 'Left hand (hinges left)'], ['R', 'Right hand (hinges right)']].map(([k, l]) =>
+    `<button type="button" class="chip" data-sw="u:hand" data-v="${k}" aria-pressed="${h == k}">${l}</button>`).join('')}</div>`;
 }
 function renderList(bad){
   const U = units();
