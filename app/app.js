@@ -90,6 +90,8 @@ function setTab(t){
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab == t));
   document.querySelectorAll('main > section').forEach(s => s.classList.toggle('on', s.id == t));
   if (t == 'room'){ ensureView(); redrawRoom(true); }
+  if (t == 'orders') renderOrders();
+  orderTag();
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
 
@@ -739,7 +741,7 @@ function bindRoomInputs(){
   $('finishRoom').innerHTML = finishHTML();
   document.querySelectorAll('#viewMode .chip').forEach(b => b.onclick = () => { st.vm = b.dataset.vm; save(); applyVM(); });
   $('exBtn').onclick = () => { if (units().length && !confirm('Replace the units in the room with the example kitchen?')) return; example(); };
-  $('clrBtn').onclick = () => { if (units().length && confirm('Remove all units from the room?')){ st.units = []; st.sel = null; save(); redrawRoom(true); } };
+  $('clrBtn').onclick = () => { if (units().length && confirm('Remove all units from the room?')){ st.units = []; st.sel = null; save(); redrawRoom(true); markClean(null); } };
   $('camFront').onclick = () => { Object.assign(view.cam, {yaw:0, pitch:0.08}); fitCam(true); };
   $('camPersp').onclick = () => { Object.assign(view.cam, {yaw:-0.55, pitch:0.42}); fitCam(true); };
   $('openBtn').onclick = toggleOpen;
@@ -1139,7 +1141,7 @@ function redrawRoom(geom, fast){
   if (!$('room').classList.contains('on')) return;
   const bad = clashes();
   renderPlan(bad);
-  if (!fast){ renderSel(); renderList(bad); renderPalette();
+  if (!fast){ renderSel(); renderList(bad); renderPalette(); orderTag();
     $('sWy').disabled = S().wallAuto; if (S().wallAuto) $('sWy').value = wallLine(); }
   else { const u = byId(st.sel), b = u && bboxOf(u); if (b && $('selX')){ $('selX').value = Math.round(b.x0); $('selZ').value = Math.round(b.z0); } }
   if (geom) build3D(); else buildSel();
@@ -1157,9 +1159,166 @@ function example(){
   A('wall', 500, 1200, 0, 0); A('wall', 600, 1700, 0, 0); A('wall', 600, 2300, 0, 0); A('wall', 500, 2900, 0, 0);
   A('cornerWall', 600, 4000 - 600, 0, 1, {W2:600});
   A('wall', 600, 4000 - 300, 1600, 1);
-  st.sel = null; save(); fitCam(true); redrawRoom(true);
+  st.sel = null; save(); fitCam(true); redrawRoom(true); markClean(null);
   toast('Example kitchen loaded');
 }
+
+/* ---------- orders: a whole kitchen saved for a customer, kept in this browser ---------- */
+const OKEY = 'gkOrders1';
+function loadOrders(){ try { const a = JSON.parse(localStorage.getItem(OKEY) || '[]'); return Array.isArray(a) ? a : []; } catch(e){ return []; } }
+function storeOrders(a){ try { localStorage.setItem(OKEY, JSON.stringify(a)); return true; } catch(e){ toast('Could not save: the browser storage is full'); return false; } }
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+const newId = () => 'o' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+/* what an order keeps: room (with windows and doors), units, doors and finishes */
+function kitchenData(){ return JSON.parse(JSON.stringify({room:st.room, units:units(), seq:st.seq, S:st.S})); }
+const kitchenSnap = () => JSON.stringify(kitchenData());
+function markClean(id){ st.order = {id:id || null, snap:kitchenSnap()}; save(); orderTag(); }
+function isDirty(){ const o = st.order; return !o || o.snap == null ? units().length > 0 : o.snap != kitchenSnap(); }
+function curOrder(){ const id = st.order && st.order.id; return id ? loadOrders().find(o => o.id == id) || null : null; }
+function orderTag(){
+  const el = $('ordTag'); if (!el) return;
+  const o = curOrder(), d = isDirty();
+  el.textContent = o ? `${o.name}${o.job ? ' · ' + o.job : ''}${d ? ' · not saved' : ''}` : (d ? 'Not saved' : '');
+  el.title = el.textContent; el.classList.toggle('dirty', d);
+}
+function modal(html, bind){ const m = $('modal'); m.innerHTML = `<div class="mbody">${html}</div>`; m.hidden = false; bind(m); const f = m.querySelector('input,textarea,button'); if (f) f.focus(); }
+function closeModal(){ $('modal').hidden = true; $('modal').innerHTML = ''; }
+$('modal').addEventListener('click', e => { if (e.target.id == 'modal') closeModal(); });
+document.addEventListener('keydown', e => { if (e.key == 'Escape' && !$('modal').hidden) closeModal(); });
+/* Save order: customer name (required), job number, date (today), notes */
+function saveOrderDialog(){
+  const o = curOrder() || {}, v = k => esc(o[k] || '');
+  modal(`<h3 id="modalTitle">${o.id ? 'Save order' : 'Save as a new order'}</h3>
+    <p class="hint" style="margin-top:0">Saves the whole kitchen: room size, windows and doors, all units, doors and finishes.</p>
+    <label class="f" for="oName">Customer name *</label><input type="text" id="oName" value="${v('name')}" autocomplete="off">
+    <div class="row"><div><label class="f" for="oJob">Job number</label><input type="text" id="oJob" value="${v('job')}" autocomplete="off"></div>
+      <div><label class="f" for="oDate">Date</label><input type="date" id="oDate" value="${esc(o.date || today())}"></div></div>
+    <label class="f" for="oNotes">Notes</label><textarea id="oNotes">${v('notes')}</textarea>
+    <p class="warn" id="oErr" hidden>Please type the customer name.</p>
+    <div class="btns"><button type="button" class="btn ghost" id="oCancel">Cancel</button>
+      ${o.id ? `<button type="button" class="btn ghost" id="oNew">Save as new order</button>` : ''}
+      <button type="button" class="btn" id="oSave">${o.id ? 'Save changes' : 'Save order'}</button></div>`, m => {
+    const go = asNew => {
+      const name = m.querySelector('#oName').value.trim();
+      if (!name){ m.querySelector('#oErr').hidden = false; m.querySelector('#oName').focus(); return; }
+      const all = loadOrders(), now = new Date().toISOString(), keep = !asNew && o.id && all.find(x => x.id == o.id);
+      const rec = Object.assign(keep || {id:newId(), created:now}, {name, job:m.querySelector('#oJob').value.trim(), date:m.querySelector('#oDate').value || today(),
+        notes:m.querySelector('#oNotes').value.trim(), saved:now, data:kitchenData()});
+      if (!keep) all.push(rec);
+      if (!storeOrders(all)) return;
+      markClean(rec.id); closeModal(); renderOrders(); toast(`Order saved: ${name}`);
+    };
+    m.querySelector('#oCancel').onclick = closeModal;
+    m.querySelector('#oSave').onclick = () => go(false);
+    if (m.querySelector('#oNew')) m.querySelector('#oNew').onclick = () => go(true);
+    m.querySelectorAll('input[type=text]').forEach(i => i.addEventListener('keydown', e => { if (e.key == 'Enter') go(false); }));
+  });
+}
+$('saveOrderBtn').onclick = saveOrderDialog;
+/* open an order: its kitchen goes into the Room planner */
+function openOrder(id){
+  const o = loadOrders().find(x => x.id == id); if (!o) return;
+  if (st.order && st.order.id == id && !isDirty()){ setTab('room'); return; }
+  if (isDirty() && !confirm('The room has changes that are not saved.\n\nOpen this order anyway? The changes will be lost.')) return;
+  const k = JSON.parse(JSON.stringify(o.data || {}));
+  st.room = Object.assign({}, DEF.room, k.room); st.units = (k.units || []).filter(u => UNITS[u.t]).map(u => prep(u));
+  st.seq = Math.max(k.seq || 1, ...st.units.map(u => u.id + 1)); st.S = Object.assign({}, DEF.S, k.S);
+  st.sel = null; st.multi = []; closeMenu();
+  bindRoomInputs(); refreshFinish(); renderCat(); markClean(o.id);
+  setTab('room'); fitCam(true); redrawRoom(true); toast(`Opened: ${o.name}`);
+}
+function duplicateOrder(id){
+  const all = loadOrders(), o = all.find(x => x.id == id); if (!o) return;
+  const now = new Date().toISOString(), c = Object.assign(JSON.parse(JSON.stringify(o)), {id:newId(), name:o.name + ' (copy)', created:now, saved:now});
+  all.push(c); if (storeOrders(all)){ renderOrders(); toast('Order copied'); }
+}
+function deleteOrder(id){
+  const all = loadOrders(), o = all.find(x => x.id == id); if (!o) return;
+  if (!confirm(`Delete the order "${o.name}"${o.job ? ' (' + o.job + ')' : ''}?\n\nThis cannot be undone. (Export it first if you want to keep a copy.)`)) return;
+  if (storeOrders(all.filter(x => x.id != id))){ if (st.order && st.order.id == id){ st.order.id = null; save(); } renderOrders(); orderTag(); toast('Order deleted'); }
+}
+const fileName = o => `Gallagher order ${[o.job, o.name].filter(Boolean).join(' ')}`.replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.json';
+function exportOrder(id){
+  const o = loadOrders().find(x => x.id == id); if (!o) return;
+  const blob = new Blob([JSON.stringify({gallagherOrder:1, order:o}, null, 1)], {type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fileName(o); document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); toast('Order file saved (look in Downloads)');
+}
+$('ordImport').onclick = () => $('ordFile').click();
+$('ordFile').onchange = e => {
+  const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    let o = null; try { const j = JSON.parse(r.result); o = j && j.gallagherOrder ? j.order : null; } catch(err){}
+    if (!o || !o.data || !Array.isArray(o.data.units)){ toast('This file is not a Gallagher order'); return; }
+    const all = loadOrders(), now = new Date().toISOString();
+    o = Object.assign(o, {id:all.some(x => x.id == o.id) || !o.id ? newId() : o.id, imported:now, name:o.name || 'Imported order'});
+    all.push(o); if (storeOrders(all)){ renderOrders(); toast(`Imported: ${o.name}`); }
+  };
+  r.readAsText(f);
+};
+const niceDate = s => { if (!s) return ''; const d = new Date(s.length == 10 ? s + 'T12:00' : s); return isNaN(d) ? s : d.toLocaleDateString('en-IE', {day:'numeric', month:'short', year:'numeric'}); };
+function renderOrders(){
+  const box = $('ordList'); if (!box) return;
+  const q = ($('ordSearch').value || '').trim().toLowerCase(), cur = st.order && st.order.id;
+  const L = loadOrders().filter(o => !q || (o.name || '').toLowerCase().includes(q) || (o.job || '').toLowerCase().includes(q))
+    .sort((a, b) => (b.saved || b.created || '').localeCompare(a.saved || a.created || ''));
+  const n = loadOrders().length;
+  box.innerHTML = L.length ? L.map(o => `<div class="orow${o.id == cur ? ' cur' : ''}"><div class="oinfo"><b>${esc(o.name)}</b>${o.job ? ` · Job ${esc(o.job)}` : ''}${o.id == cur ? ' · <span style="color:var(--cu2)">open in the Room planner</span>' : ''}
+      <div>Date ${esc(niceDate(o.date))} · ${(o.data && o.data.units || []).length} units · saved ${esc(niceDate(o.saved))}${o.notes ? ' · ' + esc(o.notes.slice(0, 80)) + (o.notes.length > 80 ? '…' : '') : ''}</div></div>
+      <div class="btns"><button type="button" class="btn small" data-oact="open" data-id="${o.id}">Open</button>
+        <button type="button" class="btn ghost small" data-oact="print" data-id="${o.id}">Print / PDF</button>
+        <button type="button" class="btn ghost small" data-oact="dup" data-id="${o.id}">Duplicate</button>
+        <button type="button" class="btn ghost small" data-oact="exp" data-id="${o.id}">Export</button>
+        <button type="button" class="btn danger small" data-oact="del" data-id="${o.id}">Delete</button></div></div>`).join('')
+    : `<p class="hint">${n ? 'No order matches the search.' : 'No orders yet. In the Room planner press "Save order".'}</p>`;
+  box.querySelectorAll('[data-oact]').forEach(b => b.onclick = () => ({open:openOrder, print:printOrder, dup:duplicateOrder, exp:exportOrder, del:deleteOrder})[b.dataset.oact](b.dataset.id));
+}
+$('ordSearch').oninput = renderOrders;
+/* Print / PDF: customer, job, date, notes, finishes and all units with their sizes */
+function unitDetails(u){
+  const d = UNITS[u.t], out = [], T = f => { try { const v = f(); if (v) out.push(v); } catch(e){} };
+  T(() => d.dl && GU.drawerSet(u) && GU.drawerSetLabel(GU.drawerSet(u)));
+  T(() => d.ff && 'Fridge: ' + (GU.FF_TYPES.find(([k]) => k == GU.ffOf(u)) || [])[1]);
+  T(() => { const o = !d.oven && GU.doorsOf(u); return o && o.d ? 'Doors ' + o.d.join(' + ') : ''; });
+  T(() => d.oven && GU.ovenOf(u) && 'Oven: ' + GU.ovenLabel(GU.ovenOf(u)));
+  T(() => d.blind && (b => `Door ${b.door}, panel ${b.pnl}, blank panel ${b.blank}, return ${b.fil}`)(GU.blindParts(u)));
+  T(() => d.L && (c => `Doors ${c.DA} + ${c.DB} × ${c.Dh}`)(GU.cornerCalc(u)));
+  T(() => GU.hasSingleDoor(u) && (u.hand == 'R' ? 'Right hand (hinges right)' : 'Left hand (hinges left)'));
+  T(() => (u.style || u.door) && (f => `Own door: ${GU.RANGES[f.style].name} · ${GU.COLORS.door[f.door][0]}`)(GU.finishOf(u, S())));
+  return out.join(' · ');
+}
+function finishRows(s){
+  const C = GU.COLORS, R = GU.RANGES, nm = (o, k) => (o[k] || [k])[0];
+  const zone = (z, label) => { const st_ = s['style' + z] || s.style, dv = s['door' + z] || s.door;
+    return `<tr><td>${label}</td><td>${esc((R[st_] || {}).name || st_)}${(R[st_] || {}).sup && R[st_].sup != 'Generic' ? ' (' + esc(R[st_].sup) + ')' : ''} · ${esc(nm(C.door, dv))}</td></tr>`; };
+  return zone('', 'Base units') + zone('W', 'Wall units') + zone('T', 'Tall units') +
+    `<tr><td>Handle</td><td>${esc(({bar:'Bar', knob:'Knob', none:'None'})[s.handleType] || s.handleType)} · ${esc(nm(C.handle, s.handle))}</td></tr>
+    <tr><td>Worktop</td><td>${esc(nm(C.worktop, s.worktop))}, ${s.wt} mm</td></tr>
+    <tr><td>Carcass</td><td>${esc(nm(C.carcass, s.carcass))}</td></tr>
+    <tr><td>Legs / plinth</td><td>${s.plinth} mm</td></tr>
+    <tr><td>Walls · floor</td><td>${esc(nm(C.wall, s.wall))} · ${esc(nm(C.floor, s.floor))}</td></tr>`;
+}
+function printOrder(id){
+  const o = id ? loadOrders().find(x => x.id == id) : null; if (id && !o) return;
+  const k = o ? o.data : kitchenData(), s = Object.assign({}, DEF.S, k.S), R = k.room || DEF.room;
+  const U = (k.units || []).filter(u => UNITS[u.t]).map(u => JSON.parse(JSON.stringify(u)));
+  const layerOrder = {base:0, tall:1, wall:2, counter:3, floor:4};
+  U.sort((a, b) => (layerOrder[UNITS[a.t].layer] ?? 9) - (layerOrder[UNITS[b.t].layer] ?? 9) || (a.id - b.id));
+  const opens = (R.open || []).map(w => `${w.k == 'window' ? 'Window' : 'Door'} ${w.w} × ${w.h} on the ${WALLS[w.wall][0].toLowerCase()}, ${w.x} from the ${WALLS[w.wall][1] == 'x' ? 'left' : 'back'} wall${w.k == 'window' ? ', ' + w.y + ' from the floor' : ''}`);
+  $('printSheet').innerHTML = `<div class="ph"><div><h1>${esc(o ? o.name : 'Kitchen (not saved)')}</h1><div>Gallagher Kitchens · kitchen order</div></div><img src="../assets/gallagher-logo-copper.png" alt=""></div>
+    <table class="meta"><tr><td>Customer</td><td><b>${esc(o ? o.name : '')}</b></td></tr><tr><td>Job number</td><td>${esc(o && o.job || '')}</td></tr>
+      <tr><td>Date</td><td>${esc(niceDate(o ? o.date : today()))}</td></tr>${o && o.notes ? `<tr><td>Notes</td><td>${esc(o.notes).replace(/\n/g, '<br>')}</td></tr>` : ''}
+      <tr><td>Room</td><td>${R.L} × ${R.W}, height ${R.H} mm${opens.length ? '<br>' + opens.map(esc).join('<br>') : ''}</td></tr></table>
+    <h2>Finishes</h2><table class="meta">${finishRows(s)}</table>
+    <h2>Units (${U.length})</h2><table><tr><th>#</th><th>Unit</th><th>Width</th><th>Height</th><th>Depth</th><th>Details</th></tr>
+      ${U.map((u, i) => `<tr><td>${i + 1}</td><td>${esc(UNITS[u.t].label)}</td><td>${u.W}${u.W2 && UNITS[u.t].L ? ' / ' + u.W2 : ''}</td><td>${u.H}</td><td>${u.D}</td><td>${esc(unitDetails(u))}</td></tr>`).join('')}</table>
+    <p style="font-size:9pt;color:#555;margin-top:14px">All sizes in mm. Printed ${esc(niceDate(new Date().toISOString()))}.</p>`;
+  const img = $('printSheet').querySelector('img');
+  const go = () => setTimeout(() => window.print(), 50);
+  if (img && !img.complete){ img.onload = img.onerror = go; } else go();
+}
+
 
 /* ---------- start ---------- */
 // sizes saved before a rule changed follow the rule now
