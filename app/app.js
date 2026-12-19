@@ -726,6 +726,7 @@ function renderList(bad){
   if (bad.size) $('uList').insertAdjacentHTML('beforeend', `<p class="warn">Red: units that overlap or do not fit in the room (walls or ceiling).</p>`);
 }
 function bindRoomInputs(){
+  renderOpenings();
   const map = [['rL', () => st.room, 'L'], ['rW', () => st.room, 'W'], ['rH', () => st.room, 'H'], ['sPl', S, 'plinth'], ['sWt', S, 'wt'], ['sWy', S, 'wallTop']];
   map.forEach(([id, o, k]) => { const el = $(id); el.value = o()[k];
     el.onchange = () => { const v = Math.round(clamp(+el.value || 0, +el.min, +el.max)); el.value = v; o()[k] = v; save(); renderCat(); redrawRoom(true); fitCam(false); }; });
@@ -770,6 +771,109 @@ function applyVM(){
   dirty = true; if (menu.open) closeMenu();
 }
 
+/* ---------- windows and doors in the room walls (only to see the room) ---------- */
+const WALLS = {B:['Back wall', 'x'], F:['Front wall', 'x'], L:['Left wall', 'z'], R:['Right wall', 'z']};
+const openings = () => st.room.open || (st.room.open = []);
+const wallLen = w => WALLS[w][1] == 'x' ? st.room.L : st.room.W;
+/* a box on wall w: a0..a1 along the wall (from the left wall / the back wall), y0..y1 up,
+   c0..c1 from the room face of the wall (+ into the wall, − into the room) */
+function onWall(w, a0, a1, y0, y1, c0, c1, c, tag){
+  const R = st.room, b = {y0, y1, c, tag};
+  if (w == 'B') Object.assign(b, {x0:a0, x1:a1, z0:-c1, z1:-c0});
+  else if (w == 'F') Object.assign(b, {x0:a0, x1:a1, z0:R.W + c0, z1:R.W + c1});
+  else if (w == 'L') Object.assign(b, {x0:-c1, x1:-c0, z0:a0, z1:a1});
+  else Object.assign(b, {x0:R.L + c0, x1:R.L + c1, z0:a0, z1:a1});
+  return b;
+}
+function openSpan(o){ const len = wallLen(o.wall), w = Math.min(o.w, len), x0 = clamp(o.x, 0, len - w), y0 = o.k == 'door' ? 0 : clamp(o.y, 0, st.room.H - 100);
+  return {x0, x1:x0 + w, y0, y1:Math.min(st.room.H, y0 + o.h)}; }
+function wallBoxes(w, c){
+  const R = st.room, t = 100, len = wallLen(w), out = [];
+  const O = openings().filter(o => o.wall == w).map(openSpan).sort((p, q) => p.x0 - q.x0);
+  let a = -t;
+  O.forEach(o => {
+    if (o.x1 <= a) return;
+    const x0 = Math.max(a, o.x0);
+    if (x0 > a) out.push(onWall(w, a, x0, 0, R.H, 0, t, c));
+    if (o.y0 > 0) out.push(onWall(w, x0, o.x1, 0, o.y0, 0, t, c));
+    if (o.y1 < R.H) out.push(onWall(w, x0, o.x1, o.y1, R.H, 0, t, c));
+    a = o.x1;
+  });
+  out.push(onWall(w, a, len + t, 0, R.H, 0, t, c));
+  return out;
+}
+/* door hinge side as seen standing in the room facing the wall: on the front and left walls the
+   measuring direction runs right to left */
+const hingeHi = o => (o.hinge == 'R') !== (o.wall == 'F' || o.wall == 'L');
+const FRAME = '#f3f1ec', GLASS_W = '#cfdcdf', LEVER = '#c4c8cc';
+function openingParts(w){
+  const out = [], P = (...a) => out.push(onWall(w, ...a));
+  openings().filter(o => o.wall == w).forEach(o => {
+    const {x0, x1, y0, y1} = openSpan(o), f = 60;
+    if (o.k == 'window'){
+      P(x0, x0 + f, y0, y1, 20, 90, FRAME, 'carcass'); P(x1 - f, x1, y0, y1, 20, 90, FRAME, 'carcass');
+      P(x0 + f, x1 - f, y1 - f, y1, 20, 90, FRAME, 'carcass'); P(x0 + f, x1 - f, y0, y0 + f, 20, 90, FRAME, 'carcass');
+      const n = Math.max(1, Math.round((x1 - x0) / 700)), pw = (x1 - x0) / n;
+      for (let i = 1; i < n; i++){ const m = x0 + i * pw; P(m - 30, m + 30, y0 + f, y1 - f, 20, 90, FRAME, 'carcass'); }
+      P(x0 + f, x1 - f, y0 + f, y1 - f, 52, 58, GLASS_W, 'glass');
+      P(x0 - 40, x1 + 40, y0 - 25, y0, -30, 20, FRAME, 'carcass');            // window board inside
+    } else {
+      const ar = 70, hl = hingeHi(o);
+      P(x0 - ar, x0, 0, y1 + ar, -15, 0, FRAME, 'carcass'); P(x1, x1 + ar, 0, y1 + ar, -15, 0, FRAME, 'carcass');   // architrave
+      P(x0, x1, y1, y1 + ar, -15, 0, FRAME, 'carcass');
+      P(x0, x0 + 30, 0, y1, 0, 100, FRAME, 'carcass'); P(x1 - 30, x1, 0, y1, 0, 100, FRAME, 'carcass'); P(x0, x1, y1 - 30, y1, 0, 100, FRAME, 'carcass');   // lining
+      P(x0 + 32, x1 - 32, 8, y1 - 32, 10, 50, FRAME, 'front');                  // door leaf (shut)
+      const hx = hl ? x0 + 32 + 70 : x1 - 32 - 70;
+      P(hx - 25, hx + 25, 990, 1040, -5, 10, LEVER, 'handle'); P(hl ? hx : hx - 110, hl ? hx + 110 : hx, 1005, 1025, -45, -5, LEVER, 'handle');
+    }
+  });
+  return out;
+}
+/* plan: windows as glass in the wall, doors with their swing */
+function planOpenings(){
+  const R = st.room; let h = '';
+  const pt = (w, a, d) => w == 'B' ? [a, d] : w == 'F' ? [a, R.W - d] : w == 'L' ? [d, a] : [R.L - d, a];   // d: into the room
+  openings().forEach(o => {
+    const w = o.wall, {x0, x1} = openSpan(o), b = onWall(w, x0, x1, 0, 1, 0, 100);
+    h += `<rect x="${b.x0}" y="${b.z0}" width="${b.x1 - b.x0}" height="${b.z1 - b.z0}" fill="${o.k == 'window' ? '#dfe7ea' : '#fff'}" stroke="#2e3d52" stroke-width="5"/>`;
+    if (o.k == 'window'){ const g = onWall(w, x0, x1, 0, 1, 50, 50); h += `<path d="M${g.x0} ${g.z0}L${g.x1} ${g.z1}" stroke="#2e3d52" stroke-width="5"/>`; }
+    else {
+      const hn = hingeHi(o) ? x1 : x0, dir = hingeHi(o) ? -1 : 1, r = x1 - x0, A = [];
+      for (let i = 0; i <= 16; i++){ const th = i / 16 * Math.PI / 2; A.push(pt(w, hn + dir * r * Math.cos(th), r * Math.sin(th))); }
+      const H0 = pt(w, hn, 0);
+      h += `<path d="M${H0[0]} ${H0[1]}L${A[16][0]} ${A[16][1]}" stroke="#2e3d52" stroke-width="8"/>`;
+      h += `<path d="M${A.map(p => p.join(' ')).join('L')}" fill="none" stroke="#2e3d52" stroke-width="4" stroke-dasharray="30 20"/>`;
+    }
+  });
+  return h;
+}
+function renderOpenings(){
+  const box = $('openList'); if (!box) return;
+  const O = openings(), num = (i, k, l, v, min, max) => `<div><label class="f" for="op${i}${k}">${l}</label><input type="number" id="op${i}${k}" data-o="${i}" data-k="${k}" min="${min}" max="${max}" step="10" value="${Math.round(v)}"></div>`;
+  box.innerHTML = O.length ? O.map((o, i) => {
+    const n = O.slice(0, i + 1).filter(q => q.k == o.k).length;
+    return `<div class="zone" style="margin-top:8px"><div style="display:flex;align-items:center;gap:8px"><b style="flex:1">${o.k == 'window' ? 'Window' : 'Door'} ${n}</b><button type="button" class="btn ghost small" data-odel="${i}">Remove</button></div>
+      <div class="row"><div><label class="f" for="op${i}wall">Wall</label><select id="op${i}wall" data-o="${i}" data-k="wall">${Object.entries(WALLS).map(([k, [l]]) => `<option value="${k}"${o.wall == k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+        ${num(i, 'x', WALLS[o.wall][1] == 'x' ? 'From left wall' : 'From back wall', o.x, 0, 20000)}</div>
+      <div class="row3">${num(i, 'w', 'Width', o.w, 300, 5000)}${num(i, 'h', 'Height', o.h, 300, 3000)}${o.k == 'window' ? num(i, 'y', 'From floor', o.y, 0, 3000) : ''}</div>
+      ${o.k == 'door' ? `<div class="chips" style="margin-top:6px">${[['L', 'Hinges left'], ['R', 'Hinges right']].map(([k, l]) => `<button type="button" class="chip" data-o="${i}" data-k="hinge" data-v="${k}" aria-pressed="${(o.hinge || 'L') == k}">${l}</button>`).join('')}</div>` : ''}</div>`;
+  }).join('') : '<p class="hint" style="margin:0">No windows or doors yet.</p>';
+  const done = () => { save(); renderOpenings(); redrawRoom(true); };
+  box.querySelectorAll('[data-o]').forEach(el => {
+    const o = O[+el.dataset.o], k = el.dataset.k;
+    if (el.tagName == 'BUTTON') el.onclick = () => { o[k] = el.dataset.v; done(); };
+    else el.onchange = () => { if (k == 'wall') o.wall = el.value; else o[k] = Math.round(clamp(+el.value || 0, +el.min, +el.max)); done(); };
+  });
+  box.querySelectorAll('[data-odel]').forEach(b => b.onclick = () => { O.splice(+b.dataset.odel, 1); done(); });
+}
+function addOpening(k){
+  const o = k == 'window' ? {k, wall:'B', w:1200, h:1100, y:1000} : {k, wall:'F', w:826, h:2040, y:0, hinge:'L'};
+  o.x = k == 'window' ? Math.round((wallLen(o.wall) - o.w) / 2) : 300;
+  openings().push(o); save(); renderOpenings(); redrawRoom(true);
+}
+$('addWin').onclick = () => addOpening('window');
+$('addDoor').onclick = () => addOpening('door');
+
 /* ---------- plan view (SVG, from above) ---------- */
 function renderPlan(bad){
   const R = st.room, pad = 380, C = GU.COLORS, s = S();
@@ -777,6 +881,7 @@ function renderPlan(bad){
   h += `<rect x="-100" y="-100" width="${R.L + 200}" height="${R.W + 200}" fill="#4a4a46"/><rect x="0" y="0" width="${R.L}" height="${R.W}" fill="#fff"/><rect x="0" y="0" width="${R.L}" height="${R.W}" fill="${C.floor[s.floor][1]}" opacity=".3"/>`;
   for (let x = 500; x < R.L; x += 500) h += `<path d="M${x} 0V${R.W}" stroke="#0000000f" stroke-width="3"/>`;
   for (let z = 500; z < R.W; z += 500) h += `<path d="M0 ${z}H${R.L}" stroke="#0000000f" stroke-width="3"/>`;
+  h += planOpenings();
   // units that hang on the wall or stand on the worktop: dashed outline, drawn over the base units
   const up = u => UNITS[u.t].layer == 'wall' || UNITS[u.t].layer == 'counter';
   const order = [...units()].sort((a, b) => up(a) - up(b));
@@ -913,10 +1018,9 @@ function build3D(){
   if (!view) return;
   const R = st.room, s = S(), C = GU.COLORS, wc = C.wall[s.wall][1], fc = C.floor[s.floor][1], t = 100;
   view.setGroup('floor', [{x0:-t, x1:R.L + t, y0:-30, y1:0, z0:-t, z1:R.W + t, c:fc}], e => e[1] > 0);
-  view.setGroup('wB', [{x0:-t, x1:R.L + t, y0:0, y1:R.H, z0:-t, z1:0, c:wc}], e => e[2] > 0);
-  view.setGroup('wF', [{x0:-t, x1:R.L + t, y0:0, y1:R.H, z0:R.W, z1:R.W + t, c:wc}], e => e[2] < R.W);
-  view.setGroup('wL', [{x0:-t, x1:0, y0:0, y1:R.H, z0:-t, z1:R.W + t, c:wc}], e => e[0] > 0);
-  view.setGroup('wR', [{x0:R.L, x1:R.L + t, y0:0, y1:R.H, z0:-t, z1:R.W + t, c:wc}], e => e[0] < R.L);
+  // walls with the windows and doors cut out; frames, glass and door leaves hide with their wall
+  const face = {B: e => e[2] > 0, F: e => e[2] < R.W, L: e => e[0] > 0, R: e => e[0] < R.L};
+  Object.keys(WALLS).forEach(w => { view.setGroup('w' + w, wallBoxes(w, wc), face[w]); view.setGroup('o' + w, openingParts(w), face[w], true); });
   // doors and drawers drawn shut, each one can open with an animation (click it, or "Open doors").
   // Every unit is its own 3D group, built again only when it changed (moving one unit stays smooth).
   const s3 = Object.assign({}, s, {open:false, anim:true, lite:true}), sk = JSON.stringify(s3), built = view._built || (view._built = {}), seen = new Set();

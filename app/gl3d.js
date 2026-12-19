@@ -240,8 +240,9 @@ class View3D {
     Object.keys(this.movers).forEach(id => { if (this.movers[id].g == name) delete this.movers[id]; });
   }
   /* boxes: {x0,x1,y0,y1,z0,z1,c,tag} ; visible: function(eye) -> bool (room shell: floor and walls) */
-  setGroup(name, boxes, visible){
-    const M = this.mats, shell = !!visible, stat = [], mv = {};
+  /* solid: parts drawn like the units (window frames, a room door) but hidden with their wall (visible) */
+  setGroup(name, boxes, visible, solid){
+    const M = this.mats, shell = !!visible && !solid, stat = [], mv = {};
     // parts with .mv (a door, a drawer) go into their own sub-group that can be turned / pulled out
     boxes.forEach(b => { if (b.mv && !shell) (mv[b.mv.id] = mv[b.mv.id] || []).push(b); else stat.push(b); });
     const grp = new THREE.Group(); let total = 0;
@@ -287,7 +288,7 @@ class View3D {
     }); };
     build(stat, grp);
     Object.keys(this.movers).forEach(id => { if (this.movers[id].g == name) delete this.movers[id]; });
-    this._static[name] = shell ? [] : stat;
+    this._static[name] = visible ? [] : stat;
     Object.entries(mv).forEach(([id, list]) => {
       const sub = new THREE.Group(); sub.matrixAutoUpdate = false; build(list, sub); grp.add(sub);
       const m = list[0].mv, r = this.movers[id] = {g:name, obj:sub, s:m.s, grp:m.grp || id, t:0, goal:0, boxes:list};
