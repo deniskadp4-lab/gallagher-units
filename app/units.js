@@ -180,7 +180,7 @@ function golaFronts(u){
 
 /* single doors (one door across the unit): hinge side chosen in the room planner (Denis).
    u.hand 'L' = hinges on the left (handle right, the default), 'R' = hinges on the right. */
-const NO_HAND = {blindCorner:1, amFridge:1, tallDisplay:1};
+const NO_HAND = {blindCorner:1, blindWall:1, amFridge:1, tallDisplay:1};
 function singleDoors(u, list){
   if (CORNER_L[u.t] || NO_HAND[kindOf(u)] || NO_HAND[u.t]) return [];
   return list.filter(f => (f.k == 'door' || f.k == 'glass') && !f.fold && !f.gut && f.face == 'A' && f.w >= u.W - 6);
@@ -252,17 +252,17 @@ function fronts0(u){
         } else fr[2].side = 'L';
       }
       add(fr); break; }
-    case 'blindCorner': {
+    case 'blindCorner': case 'blindWall': {
       /* [blind part][panel 140][door] + an L filler: the return (35-40) stands at 90° on the
          panel, about 40 mm from the door (Denis), in the front line of the other run. The first
          unit of that run butts against it, so its door and handle clear the blind door. */
-      const dw = Math.min(W2, W - 4), d = UNITS.blindCorner;
+      const dw = Math.min(W2, W - 4), d = UNITS[t] || UNITS.blindCorner, hpos = t == 'blindWall' ? 'bottom' : 'top';
       const pn = Math.max(0, u.pnl ?? d.pnl[2]), fl = Math.max(0, u.fil ?? d.fil[2]);
       const px = Math.max(2, W - 2 - dw - G - pn);
       add([{x:2, y:0, w:Math.max(0, px - G - 2), h:top, k:'blank', hp:'none'}]);
       if (pn > 0) add([{x:px, y:0, w:pn, h:top, k:'filler', hp:'none'}]);
       if (fl > 0) add([{x:Math.max(px, W - 2 - dw - RET_GAP - DT), y:0, w:DT, h:top, k:'ret', depth:fl, hp:'none'}]);
-      add([{x:W - 2 - dw, y:0, w:dw, h:top, k:'door', hp:'top', side:'R'}]); break; }   // hinged on the inner side (next to the panel), handle on the outer end (Denis)
+      add([{x:W - 2 - dw, y:0, w:dw, h:top, k:'door', hp:hpos, side:'R'}]); break; }   // hinged on the inner side (next to the panel), handle on the outer end (Denis)
     case 'cornerBase': case 'cornerWall': case 'cornerLarder': {
       // doors from the Corner Unit Calculator: hinged on the outer gables, they meet at the corner
       // one handle only (Denis): on the left door (leg B) or the right door (leg A); that door opens first
@@ -476,7 +476,7 @@ function parts(u, S){
       B(W - T - l, W - T, q.y - 2.5, q.y + 3.5 + (q.clip ? 1.5 : 0), q.z - (q.clip ? 6 : 2.5), q.z + (q.clip ? 6 : 2.5), c, q.clip ? 'clip' : 'pin'); });
     // blind corner (Denis): the door hangs on a post between the bottom and the top, 60 deep,
     // standing behind the hinge edge of the door (its face where a gable's inner face would be)
-    if (K == 'blindCorner'){ const e = W - 2 - Math.min(W2, W - 4); B(e - 2, e + 16, T, H - T, D - 60, D, cc, 'carcass'); }
+    if (K == 'blindCorner' || K == 'blindWall'){ const e = W - 2 - Math.min(W2, W - 4); B(e - 2, e + 16, T, H - T, D - 60, D, cc, 'carcass'); }
     inner(u, S, B, rv + T);
   }
   // legs behind the plinth (Denis 2026-12-17): black adjustable Ø40, 20 from the gables,
@@ -650,7 +650,7 @@ function shelvesOf(u){
       break; }
     case 'ovenBase': out.push(ovenBot(u) - 18); break;
     case 'base': case 'blindCorner': out.push(H/2 - 9); break;
-    case 'wall': case 'shallowWall': case 'cornerWall': { const n = H >= 700 ? 2 : 1; for (let i = 1; i <= n; i++) out.push(H*i/(n+1) - 9); break; }
+    case 'wall': case 'shallowWall': case 'cornerWall': case 'blindWall': { const n = H >= 700 ? 2 : 1; for (let i = 1; i <= n; i++) out.push(H*i/(n+1) - 9); break; }
     case 'tallDisplay': {        // bifold unit: open 500 full width at the bottom, shelves above
       const n = Math.max(1, Math.round((H - 500 - 18) / 380));
       out.push(500); for (let i = 1; i < n; i++) out.push(500 + 18 + (H - 500 - 36) * i / n - 9); break; }
@@ -683,14 +683,15 @@ function shelfPlan(u){
   const loose = (pin, depth) => { out.sh.push({y:pin + 3.5, z0:zb, z1:zb + depth, k:'adj'}); rows.forEach(z => out.pins.push({y:pin, z})); };
   const group = (c, n, sp) => { for (let j = 0; j < n; j++) rows.forEach(z => out.holes.push({y:c + (j - (n - 1)/2) * sp, z, d:5})); };
   // with a centre post (base / wall from 800, Denis) the loose shelf runs forward to the post's back face
-  const LS = (K == 'base' || K == 'wall') && u.W >= 800 ? D - 60 - zb : SD - (SD >= 450 ? 85 : 20);
+  // blind corner wall unit (Denis): the shelves run to the back of the door post, shorter than a standard wall unit's
+  const LS = ((K == 'base' || K == 'wall') && u.W >= 800) || K == 'blindWall' ? D - 60 - zb : SD - (SD >= 450 ? 85 : 20);
   // wall unit with a centre post: the front hole row moves back under the shorter shelf, 20 from its edge (Denis)
-  if (K == 'wall' && u.W >= 800 && !deep) rows[1] = D - 60 - 20;
+  if (((K == 'wall' && u.W >= 800) || K == 'blindWall') && !deep) rows[1] = D - 60 - 20;
   switch (K){
     case 'base': case 'blindCorner': case 'cornerBase': {
       const mid = 348 * H / 720; group(mid, 3, 96);
       loose(mid, def.L ? SD : LS); break; }          // corner shelves are the L shape, full arm
-    case 'wall': case 'shallowWall': case 'cornerWall': {
+    case 'wall': case 'shallowWall': case 'cornerWall': case 'blindWall': {
       [H/3, H/2, 2*H/3].forEach(y => rows.forEach(z => out.holes.push({y, z, d:5})));
       (K == 'cornerWall' ? [H/2] : [H/3, 2*H/3]).forEach(p => loose(p, def.L ? SD : LS)); break; }
     case 'drawer': case 'hob': {
