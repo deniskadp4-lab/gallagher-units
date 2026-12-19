@@ -49,7 +49,7 @@ function catSize(t){
   if (d.ff) o.ff = s.ff ?? '70';
   if (d.dl) o.dl = s.dl;
   if (d.L){ o.gut = s.gut ?? 'wood'; o.over = s.over ?? 'A'; o.hinge = s.hinge ?? 180; o.dir = s.dir ?? 'unit'; o.hd = s.hd; o.DA = s.DA; o.DB = s.DB; }
-  if (d.nd){ o.nd = s.nd; o.gl = s.gl ?? d.gl[2]; }
+  if (d.nd){ o.nd = s.nd; o.gl = s.gl ?? d.gl[2]; if (s.fs) o.fs = s.fs; }
   return fixSize(o);
 }
 /* keep sizes inside the rules: fixed heights only from the list, fixed depth, widths in range */
@@ -173,7 +173,7 @@ function renderTypes(){
 function sizeControls(t, sz, scope){
   const d = UNITS[t];
   const chips = (field, list, v) => list.map(x => `<button class="chip" data-${scope}="${field}" data-v="${x}" aria-pressed="${x == v}">${x}</button>`).join('');
-  const quickW = [300,400,450,500,600,800,900,1000].filter(x => x >= d.w[0] && x <= d.w[1]);
+  const quickW = (d.wq || [300,400,450,500,600,800,900,1000]).filter(x => x >= d.w[0] && x <= d.w[1]);
   const hLabel = d.ovenH ? 'Height — as in Oven tall units (+ legs)' : d.hFixed ? 'Height' : d.layer == 'floor' ? 'Height — typical models' : 'Height — standard heights';
   let h = `<label class="f">${hLabel}</label><div class="chips">${chips('H', d.hStd, sz.H)}</div>`;
   if (t == 'topBox') h += `<p class="hint">Door ${sz.H - 5} (standard door + 2.5 top and bottom).</p>`;
@@ -207,7 +207,10 @@ function sizeControls(t, sz, scope){
   }
   if (d.nd){
     const n = GU.displayDoors(sz);
-    h += `<label class="f">Doors</label><div class="chips">${chips('nd', [1,2,3,4].filter(x => x >= d.nd[0] && x <= d.nd[1]), n)}</div>
+    const okN = t == 'tallDisplay' ? GU.bifoldDoors(sz.W) : [1,2,3,4];
+    h += `<label class="f">Doors</label><div class="chips">${chips('nd', [1,2,3,4].filter(x => x >= d.nd[0] && x <= d.nd[1] && okN.includes(x)), n)}</div>
+      ${t == 'tallDisplay' ? `<p class="hint">Each door 297–597 wide (catalogue): 2 doors 600–1200, 3 doors 900–1200, 4 doors 1200.</p>` : ''}
+      ${t == 'tallDisplay' && n == 2 ? `<label class="f">The pair folds to</label><div class="chips"><button class="chip" data-${scope}="fs" data-v="L" aria-pressed="${sz.fs != 'R'}">Left</button><button class="chip" data-${scope}="fs" data-v="R" aria-pressed="${sz.fs == 'R'}">Right</button></div>` : ''}
       <label class="f">Glass</label><div class="chips"><button class="chip" data-${scope}="gl" data-v="1" aria-pressed="${sz.gl !== 0}">Glass doors</button><button class="chip" data-${scope}="gl" data-v="0" aria-pressed="${sz.gl === 0}">Plain doors</button></div>
       <p class="hint">${n} door${n > 1 ? 's' : ''}, ${Math.round((sz.W - 4 - GU.G*(n - 1))/n)} mm each.</p>`;
   }
@@ -250,7 +253,7 @@ function bindSize(root, scope, get, set){
     if (f == 'dA' || f == 'dB'){ el.onchange = () => { const v = Math.round((+el.value || 0) * 2) / 2; if (v > 50) set(f == 'dA' ? 'DA' : 'DB', v); }; return; }
     if (f == 'dir'){ el.onclick = () => { const g = get(), v = el.dataset.v; if (v == g.dir) return;
       if (v == 'door'){ const c = GU.cornerCalc(g); set('DA', c.DA); set('DB', c.DB); } set('dir', v); }; return; }
-    if (f == 'ff'){ el.onclick = () => set('ff', el.dataset.v); return; }
+    if (f == 'ff' || f == 'fs'){ el.onclick = () => set(f, el.dataset.v); return; }
     if (f == 'gut' || f == 'over' || f == 'hd'){ el.onclick = () => set(f, el.dataset.v); return; }
     if (f == 'hinge'){ el.onclick = () => set(f, +el.dataset.v); return; }
     const apply = v => { const d = UNITS[get().t], r = f == 'W2' ? d.w2 : d[f] || d[f.toLowerCase()]; v = Math.round(clamp(v === '' || isNaN(+v) ? r[2] : +v, r[0], r[1])); set(f, v); };
@@ -385,7 +388,7 @@ function bindCat3D(){
 const units = () => st.units || (st.units = []);
 /* fixed depths (570) also for units already in the room (tall units were adjustable before v1.0.28) */
 units().forEach(u => { const d = UNITS[u.t]; if (d && d.dFixed) u.D = d.d[2];
-  if (u.t == 'tallDisplay'){ u.W = d.w[2]; u.H = d.h[2]; u.nd = d.nd[2]; } });   // bifold: standard size only (Denis, v1.0.50)
+  if (u.t == 'tallDisplay'){ u.H = d.h[2]; if (!GU.bifoldDoors(u.W).includes(u.nd)) u.nd = GU.displayDoors(u); } });   // bifold: adjustable again (Denis, v1.0.69)
 const byId = id => units().find(u => u.id == id);
 function addUnit(t, opt){
   const sz = catSize(t), d = UNITS[t];

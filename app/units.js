@@ -133,7 +133,12 @@ function hingeRot(face, u){
 /* the leg width that gives this door (type a door, the unit follows) */
 function cornerLeg(u, leg, door){ const o = cornerOff(u); return door + u.D + (leg == 'A' ? o.A : o.B) + CV.e; }
 /* tall display: chosen number of doors, or by width */
-const displayDoors = u => u.nd || (u.W <= 600 ? 1 : u.W <= 1000 ? 2 : 4);
+/* bifold: each door 297–597 wide (Springhill top bi-fold pantry: a pair is 600–1200 wide). Door counts that fit a width: */
+const BIFOLD_LEAF = [296, 598];
+const leafW = (W, n) => (W - 4 - G * (n - 1)) / n;
+const bifoldDoors = W => [2, 3, 4].filter(n => leafW(W, n) >= BIFOLD_LEAF[0] && leafW(W, n) <= BIFOLD_LEAF[1]);
+const displayDoors = u => { if (u.t != 'tallDisplay' && kindOf(u) != 'tallDisplay') return u.nd || (u.W <= 600 ? 1 : u.W <= 1000 ? 2 : 4);
+  const ok = bifoldDoors(u.W); return ok.includes(u.nd) ? u.nd : ok.includes(4) ? 4 : ok[0] || 2; };
 
 /* Fronts of a unit, as rectangles on its front face(s). face 'A' = the main front,
    face 'B' = the second leg of an L-shaped corner unit (its x runs along local z). */
@@ -247,6 +252,12 @@ function fronts0(u){
     case 'tallDisplay':
     {
       const n = displayDoors(u), k = u.gl === 0 ? 'door' : 'glass', fr = across(2, W-2, 0, top, k, 'mid', n);
+      if (n == 2){
+        // a pair folding to one side (Springhill left / right hand section); handle on the folding edge of the second door
+        const fw = fr[0].w, R = u.fs == 'R';
+        if (R){ fr[1].fold = {hx:W-2, dir:-1, i:0, fw}; fr[1].hp = 'none'; fr[0].fold = {hx:W-2, dir:-1, i:1, fw}; fr[0].side = 'R'; }
+        else { fr[0].fold = {hx:2, dir:1, i:0, fw}; fr[0].hp = 'none'; fr[1].fold = {hx:2, dir:1, i:1, fw}; fr[1].side = 'L'; }
+      }
       if (n >= 3){
         /* bifold: the doors fold like an accordion. 4 doors: two fold to the left, two to the right;
            3 doors: two fold to the left, one swings to the right. The handle is on the folding edge of the
@@ -1025,5 +1036,5 @@ const mm = v => String(Math.round(v * 10) / 10);
 function dimVL(x, y0, y1, t){ return `<path d="M${x} ${y0}V${y1}M${x-10} ${y0}H${x+10}M${x-10} ${y1}H${x+10}" stroke="var(--mute)" stroke-width="1.5" opacity=".8"/><text x="${x-12}" y="${(y0+y1)/2+10}" text-anchor="end" font-size="28" fill="var(--mute)">${t}</text>`; }
 function dimV(x, y0, y1, t, small){ return `<path d="M${x} ${y0}V${y1}M${x-14} ${y0}H${x+14}M${x-14} ${y1}H${x+14}" stroke="var(--mute)" stroke-width="2"/><text x="${x+16}" y="${(y0+y1)/2+14}" font-size="${small?30:40}" font-weight="${small?400:600}" fill="${small?'var(--mute)':'var(--ink)'}">${t}</text>`; }
 
-window.GU = {FF_TYPES, blindParts, hasSingleDoor, G, DT, COLORS, RANGES, GOLA_C, kindOf, drawerSets, drawerSet, drawerSetLabel, zoneOf, finishOf, fronts, parts, worldBoxes, footprint, bbox, extents, toWorld, elevationSVG, ovenOf, ovenKind, ovenLabel, doorOptions, doorsOf, ffOf, cornerHandle, shelfPlan, shelfInfo, hingeYs, doorKey, doorLabel, cornerCalc, cornerLeg, CV, displayDoors};
+window.GU = {FF_TYPES, bifoldDoors, blindParts, hasSingleDoor, G, DT, COLORS, RANGES, GOLA_C, kindOf, drawerSets, drawerSet, drawerSetLabel, zoneOf, finishOf, fronts, parts, worldBoxes, footprint, bbox, extents, toWorld, elevationSVG, ovenOf, ovenKind, ovenLabel, doorOptions, doorsOf, ffOf, cornerHandle, shelfPlan, shelfInfo, hingeYs, doorKey, doorLabel, cornerCalc, cornerLeg, CV, displayDoors};
 })();
