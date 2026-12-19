@@ -466,7 +466,8 @@ function parts(u, S){
     const p = shelfPlan(u);
     // standard base / wall unit from 800 wide (two doors): a centre post 18 wide × 60 deep between bottom
     // and top, flush with the front, closes the gap between the doors (Denis); shelves are notched round it
-    const post = (K == 'base' || K == 'wall' || K == 'sink') && W >= 800 ? [W/2 - 9, W/2 + 9, D - 60] : null;
+    // wall units (Denis): the post is turned the other way, 60 wide × 18 deep, flush with the front
+    const post = (K == 'base' || K == 'wall' || K == 'sink') && W >= 800 ? (K == 'wall' ? [W/2 - 30, W/2 + 30, D - 18] : [W/2 - 9, W/2 + 9, D - 60]) : null;
     if (post) B(post[0], post[1], T, H - (RAILS ? BAR_T : T), post[2], D, cc, 'carcass');   // sink: up to the front bar
     if (p.div){ const v = p.div; B(v.x0, v.x1, v.y0, v.y1, v.z0, v.z1, cc, 'carcass');          // bifold: vertical divider
       if (!S.lite) p.pins.forEach(q => { B(v.x0 - 12, v.x0, q.y - 2.5, q.y + 3.5, q.z - 2.5, q.z + 2.5, PIN, 'pin'); B(v.x1, v.x1 + 12, q.y - 2.5, q.y + 3.5, q.z - 2.5, q.z + 2.5, PIN, 'pin'); });
@@ -693,9 +694,10 @@ function shelfPlan(u){
   const group = (c, n, sp) => { for (let j = 0; j < n; j++) rows.forEach(z => out.holes.push({y:c + (j - (n - 1)/2) * sp, z, d:5})); };
   // with a centre post (base / wall from 800, Denis) the loose shelf runs forward to the post's back face
   // blind corner wall unit (Denis): the shelves run to the back of the door post, shorter than a standard wall unit's
-  const LS = ((K == 'base' || K == 'wall') && u.W >= 800) || K == 'blindWall' ? D - 60 - zb : SD - (SD >= 450 ? 85 : 20);
+  // wall unit from 800: the post is 18 deep (turned), so its shelf runs to D − 18 (259 on D 300, a little more than the standard 257)
+  const LS = K == 'wall' && u.W >= 800 ? D - 18 - zb : (K == 'base' && u.W >= 800) || K == 'blindWall' ? D - 60 - zb : SD - (SD >= 450 ? 85 : 20);
   // wall unit with a centre post: the front hole row moves back under the shorter shelf, 20 from its edge (Denis)
-  if (((K == 'wall' && u.W >= 800) || K == 'blindWall') && !deep) rows[1] = D - 60 - 20;
+  if (K == 'blindWall' && !deep) rows[1] = D - 60 - 20;
   switch (K){
     case 'base': case 'blindCorner': case 'cornerBase': {
       const mid = 348 * H / 720; group(mid, 3, 96);
