@@ -212,6 +212,9 @@ function sizeControls(t, sz, scope){
   if (d.pnl) h += `<label class="f" for="${scope}pnl">Panel next to the door (${d.pnl[0]}–${d.pnl[1]})</label><input type="number" id="${scope}pnl" data-${scope}="pnl" min="${d.pnl[0]}" max="${d.pnl[1]}" step="1" value="${sz.pnl}">`;
   if (d.fil) h += `<label class="f" for="${scope}fil">Return filler at 90° (${d.fil[0]}–${d.fil[1]}, usually 35–40)</label><input type="number" id="${scope}fil" data-${scope}="fil" min="${d.fil[0]}" max="${d.fil[1]}" step="1" value="${sz.fil}">
     ${d.pnl ? `<p class="hint">L filler: panel ${sz.pnl} in the front + return ${sz.fil} at 90°, about 40 mm from the door. The first unit of the other run butts against the return, so the doors and handles clear each other.</p>` : ''}`;
+  if (d.blind){ const b = GU.blindParts(sz);
+    h += `<p class="hint"><b>Blank panel ${b.blank} + panel ${b.pnl} + door ${b.door}</b> (+ 2.5 gaps, 2 at the ends) = unit ${sz.W}. Custom unit: change the width and the door, panel and return stay — the blank panel (carcass board, behind the other run) gets bigger or smaller.</p>`;
+    if (sz.W < b.minW) h += `<p class="warn">Too narrow for door ${b.door} + panel ${b.pnl}: make the unit at least ${b.minW}, or the door smaller.</p>`; }
   if (d.oven){
     const L = (window.OVEN_UNITS || []).filter(o => o.H == sz.H), cur = GU.ovenOf(sz);
     if (cur){
@@ -262,7 +265,8 @@ function renderCat(){
     <div class="card"><h3>Size</h3>${sizeControls(t, sz, 'cat')}
       <div class="btns" style="margin-top:12px"><button class="btn" id="catAdd">+ Add to room</button></div></div>
     <div class="card"><h3>Carcass</h3><table class="info">
-      <tr><td>Width</td><td>${sz.W}${d.w2 ? ' + ' + sz.W2 + (d.L ? '' : ' door') : ''} mm</td></tr>
+      <tr><td>Width</td><td>${sz.W}${d.w2 && d.L ? ' + ' + sz.W2 : ''} mm</td></tr>
+      ${d.blind ? (b => `<tr><td>Door</td><td>${b.door} mm</td></tr><tr><td>Panel next to the door</td><td>${b.pnl} mm</td></tr><tr><td>Blank panel</td><td>${b.blank} mm (carcass board)</td></tr>`)(GU.blindParts(sz)) : ''}
       <tr><td>Height</td><td>${sz.H} mm</td></tr><tr><td>Depth</td><td>${sz.D} mm</td></tr>
       ${['sink','hob','ovenBase'].includes(GU.kindOf(sz)) && !d.L ? `<tr><td>Top front</td><td>aluminium bar</td></tr>` : ''}
       ${d.layer == 'floor' ? '' : GU.kindOf(sz) == 'sink' ? `<tr><td>Back</td><td>no solid back: removable panel ${sz.H - 315} high, on clips</td></tr>` : GU.kindOf(sz) == 'ovenBase' ? `<tr><td>Back</td><td>no solid back</td></tr>` : `<tr><td>Solid back</td><td>18 mm, same board as carcass</td></tr>`}
