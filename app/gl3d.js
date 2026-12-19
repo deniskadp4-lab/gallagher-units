@@ -19,6 +19,22 @@ const FACES = [ // normal, 4 corners as (x,y,z) picks: 0 = min, 1 = max
   [[0,1,0],[[0,1,0],[0,1,1],[1,1,1],[1,1,0]]], [[0,-1,0],[[0,0,0],[1,0,0],[1,0,1],[0,0,1]]],
   [[0,0,1],[[0,0,1],[1,0,1],[1,1,1],[0,1,1]]], [[0,0,-1],[[1,0,0],[0,0,0],[0,1,0],[1,1,0]]]];
 const EDGES = [[0,0,0,1,0,0],[0,1,0,1,1,0],[0,0,1,1,0,1],[0,1,1,1,1,1],[0,0,0,0,1,0],[1,0,0,1,1,0],[0,0,1,0,1,1],[1,0,1,1,1,1],[0,0,0,0,0,1],[1,0,0,1,0,1],[0,1,0,0,1,1],[1,1,0,1,1,1]];
+/* tone mapping: the Khronos PBR Neutral curve (keeps catalogue colours, softens highlights) but without
+   its toe, which darkened deep colours (navy, graphite, green) well below the catalogue swatch */
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }',
+  `vec3 CustomToneMapping( vec3 color ) {
+    const float StartCompression = 0.8;
+    const float Desaturation = 0.15;
+    color *= toneMappingExposure;
+    float peak = max( color.r, max( color.g, color.b ) );
+    if ( peak < StartCompression ) return color;
+    float d = 1. - StartCompression;
+    float newPeak = 1. - d * d / ( peak + d - StartCompression );
+    color *= newPeak / peak;
+    float g = 1. - 1. / ( Desaturation * ( peak - newPeak ) + 1. );
+    return mix( color, vec3( newPeak ), g );
+  }`);
+const LIGHT = {sun:3.1, fill:0.86, hemi:0.35, env:0.15};   // measured: sage, white, ivory, oak, graphite within a few points of the swatch
 const SUN = new THREE.Vector3(-0.45, 0.85, 0.55).normalize();   // light from the front-left, above (a window)
 const COARSE = window.matchMedia && matchMedia('(pointer: coarse)').matches;   // phone / tablet: lighter settings
 const tmpC = new THREE.Color();
@@ -192,8 +208,8 @@ class View3D {
     try { r = new THREE.WebGLRenderer({canvas, antialias:true, powerPreference:'high-performance'}); }
     catch(err){ throw new Error('WebGL is not available'); }
     this.r = r;
-    r.toneMapping = THREE.NeutralToneMapping;   // keeps door colours true to the catalogue, softens highlights
-    r.toneMappingExposure = 1.02;
+    r.toneMapping = THREE.CustomToneMapping;    // Neutral without the toe (above): door colours true to the catalogue
+    r.toneMappingExposure = 1;
     r.shadowMap.enabled = true; r.shadowMap.type = COARSE ? THREE.PCFShadowMap : THREE.VSMShadowMap;   // soft shadows (soft shade under wall units)
     r.shadowMap.autoUpdate = false; this.shadowDirty = true;   // shadows are worked out when the units change, not on every frame
     const sc = this.scene = new THREE.Scene();
@@ -202,13 +218,15 @@ class View3D {
     // soft room light for reflections and fill (a neutral studio room)
     const pm = new THREE.PMREMGenerator(r);
     sc.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose();
-    sc.environmentIntensity = 0.2;
-    sc.add(new THREE.HemisphereLight(0xfffaf2, 0xa89a86, 0.15));
-    const sun = this.sun = new THREE.DirectionalLight(0xfff1e0, 1.6);
+    // lights tuned (Denis: more realistic colours) so a front facing you shows the catalogue colour:
+    // near-white light (the old warm light turned every colour yellow and dark)
+    sc.environmentIntensity = LIGHT.env;
+    sc.add(new THREE.HemisphereLight(0xffffff, 0xdedad4, LIGHT.hemi));
+    const sun = this.sun = new THREE.DirectionalLight(0xfffbf6, LIGHT.sun);
     sun.castShadow = true; const ms = COARSE ? 1024 : 2048; sun.shadow.mapSize.set(ms, ms);
     sun.shadow.bias = -0.0005; sun.shadow.normalBias = 2.5; sun.shadow.radius = COARSE ? 3 : 14; sun.shadow.blurSamples = 10;
     sc.add(sun, sun.target);
-    const fill = new THREE.DirectionalLight(0xf4f1ec, 0.45); fill.position.set(0.7, 0.45, 0.55); sc.add(fill);   // soft light from the right: sides are not black
+    const fill = new THREE.DirectionalLight(0xffffff, LIGHT.fill); fill.position.set(0.7, 0.45, 0.55); sc.add(fill);   // soft light from the right: sides are not black
     this.mats = materials();
     this.groups = {};
     this.movers = {}; this._static = {};   // doors / drawers that open with an animation (Units page)
