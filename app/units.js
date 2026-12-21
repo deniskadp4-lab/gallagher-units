@@ -104,6 +104,11 @@ function across(x0, x1, y, h, k, hp, n){
   return out;
 }
 const nDoors = W => W > 600 ? 2 : 1;
+/* top box doors (Denis; Springhill 2027 top box units): a low top box has ONE lift-up door (D40 lift-stay)
+   across the whole width (lift-up 288 / 360 / 455: door 283 / 355 / 450, 300–1200 wide); a taller one
+   has hinged doors: 1 door up to 650 wide, 2 doors above (top box 455 1 door 400–650, 2 doors 800–1200). */
+const TB_LIFT_MAX = 455;
+const topBoxDoor = u => u.H > TB_LIFT_MAX ? 'hinged' : u.tb == 'hinged' ? 'hinged' : 'lift';
 /* L corner units: door on each leg. 900 - 570 - 34 = 296 (Denis's rule for a 900 × 900 corner). */
 /* L corner units: the Gallagher Corner Unit Calculator (Denis's own tool, "Gallagher Corner Units.html").
    P = carcass depth (incl. void). Door A runs along the first leg, door B along the second leg.
@@ -250,7 +255,8 @@ function fronts0(u){
     case 'wall': case 'shallowWall':
       add(across(2, W-2, G, top, 'door', 'bottom', nDoors(W))); break;   // wall units: door in the middle, 2.5 top and bottom (Denis)
     case 'topBox':
-      add(across(2, W-2, G, top, 'lift', 'lift', nDoors(W))); break;
+      if (topBoxDoor(u) == 'lift') add(across(2, W-2, G, top, 'lift', 'lift', 1));            // one D40 lift-up door across the unit
+      else add(across(2, W-2, G, top, 'door', 'bottom', W > 650 ? 2 : 1)); break;
     case 'amFridge': {
       // free-standing fridge freezer: freezer door left, fridge door right, steel
       const lw = Math.round((W - 4 - G) * .42);
@@ -1103,5 +1109,5 @@ const mm = v => String(Math.round(v * 10) / 10);
 function dimVL(x, y0, y1, t){ return `<path d="M${x} ${y0}V${y1}M${x-10} ${y0}H${x+10}M${x-10} ${y1}H${x+10}" stroke="var(--mute)" stroke-width="1.5" opacity=".8"/><text x="${x-12}" y="${(y0+y1)/2+10}" text-anchor="end" font-size="28" fill="var(--mute)">${t}</text>`; }
 function dimV(x, y0, y1, t, small){ return `<path d="M${x} ${y0}V${y1}M${x-14} ${y0}H${x+14}M${x-14} ${y1}H${x+14}" stroke="var(--mute)" stroke-width="2"/><text x="${x+16}" y="${(y0+y1)/2+14}" font-size="${small?30:40}" font-weight="${small?400:600}" fill="${small?'var(--mute)':'var(--ink)'}">${t}</text>`; }
 
-window.GU = {FF_TYPES, bifoldDoors, blindParts, hasSingleDoor, G, DT, COLORS, RANGES, GOLA_C, kindOf, drawerSets, drawerSet, drawerSetLabel, zoneOf, finishOf, fronts, parts, worldBoxes, footprint, bbox, extents, toWorld, elevationSVG, ovenOf, ovenKind, ovenLabel, doorOptions, doorsOf, ffOf, cornerHandle, shelfPlan, shelfInfo, hingeYs, doorKey, doorLabel, cornerCalc, cornerLeg, CV, displayDoors};
+window.GU = {FF_TYPES, topBoxDoor, TB_LIFT_MAX, bifoldDoors, blindParts, hasSingleDoor, G, DT, COLORS, RANGES, GOLA_C, kindOf, drawerSets, drawerSet, drawerSetLabel, zoneOf, finishOf, fronts, parts, worldBoxes, footprint, bbox, extents, toWorld, elevationSVG, ovenOf, ovenKind, ovenLabel, doorOptions, doorsOf, ffOf, cornerHandle, shelfPlan, shelfInfo, hingeYs, doorKey, doorLabel, cornerCalc, cornerLeg, CV, displayDoors};
 })();

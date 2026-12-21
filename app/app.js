@@ -50,6 +50,7 @@ function catSize(t){
   if (d.dl) o.dl = s.dl;
   if (d.L){ o.gut = s.gut ?? 'wood'; o.over = s.over ?? 'A'; o.hinge = s.hinge ?? 180; o.dir = s.dir ?? 'unit'; o.hd = s.hd; o.DA = s.DA; o.DB = s.DB; }
   if (d.nd){ o.nd = s.nd; o.gl = s.gl ?? d.gl[2]; if (s.fs) o.fs = s.fs; }
+  if (t == 'topBox' && s.tb) o.tb = s.tb;
   return fixSize(o);
 }
 /* keep sizes inside the rules: fixed heights only from the list, fixed depth, widths in range */
@@ -176,7 +177,9 @@ function sizeControls(t, sz, scope){
   const quickW = (d.wq || [300,400,450,500,600,800,900,1000]).filter(x => x >= d.w[0] && x <= d.w[1]);
   const hLabel = d.ovenH ? 'Height — as in Oven tall units (+ legs)' : d.hFixed ? 'Height' : d.layer == 'floor' ? 'Height — typical models' : 'Height — standard heights';
   let h = `<label class="f">${hLabel}</label><div class="chips">${chips('H', d.hStd, sz.H)}</div>`;
-  if (t == 'topBox') h += `<p class="hint">Door ${sz.H - 5} (standard door + 2.5 top and bottom).</p>`;
+  if (t == 'topBox'){ const tb = GU.topBoxDoor(sz), canLift = sz.H <= GU.TB_LIFT_MAX;
+    h += `<label class="f">Door</label><div class="chips"><button class="chip" data-${scope}="tb" data-v="lift" aria-pressed="${tb == 'lift'}" ${canLift ? '' : 'disabled'}>Lift-up (D40)</button><button class="chip" data-${scope}="tb" data-v="hinged" aria-pressed="${tb == 'hinged'}">Hinged</button></div>
+      <p class="hint">${tb == 'lift' ? `One lift-up door (D40) ${sz.H - 5} × ${sz.W - 4}, across the whole unit. Allow 140 above the unit to open it.` : `${sz.W > 650 ? 2 : 1} hinged door${sz.W > 650 ? 's' : ''}, ${sz.H - 5} high.`}${canLift ? '' : ' Lift-up only up to ' + GU.TB_LIFT_MAX + ' high.'}</p>`; }
   if (d.hFixed && d.dFixed) h += `<p class="hint">Depth ${d.d[2]} mm (fixed).</p>`;
   else h += `<div class="row">${d.hFixed ? `<div><label class="f">Depth</label><p class="hint" style="margin:6px 0 0">${d.dFixed ? d.d[2] + ' mm (fixed)' : ''}</p></div>` :
       `<div><label class="f" for="${scope}H">Other height (${d.h[0]}–${d.h[1]})</label><input type="number" id="${scope}H" data-${scope}="H" min="${d.h[0]}" max="${d.h[1]}" step="1" value="${sz.H}"></div>`}
@@ -253,7 +256,7 @@ function bindSize(root, scope, get, set){
     if (f == 'dA' || f == 'dB'){ el.onchange = () => { const v = Math.round((+el.value || 0) * 2) / 2; if (v > 50) set(f == 'dA' ? 'DA' : 'DB', v); }; return; }
     if (f == 'dir'){ el.onclick = () => { const g = get(), v = el.dataset.v; if (v == g.dir) return;
       if (v == 'door'){ const c = GU.cornerCalc(g); set('DA', c.DA); set('DB', c.DB); } set('dir', v); }; return; }
-    if (f == 'ff' || f == 'fs'){ el.onclick = () => set(f, el.dataset.v); return; }
+    if (f == 'ff' || f == 'fs' || f == 'tb'){ el.onclick = () => set(f, el.dataset.v); return; }
     if (f == 'gut' || f == 'over' || f == 'hd'){ el.onclick = () => set(f, el.dataset.v); return; }
     if (f == 'hinge'){ el.onclick = () => set(f, +el.dataset.v); return; }
     const apply = v => { const d = UNITS[get().t], r = f == 'W2' ? d.w2 : d[f] || d[f.toLowerCase()]; v = Math.round(clamp(v === '' || isNaN(+v) ? r[2] : +v, r[0], r[1])); set(f, v); };
