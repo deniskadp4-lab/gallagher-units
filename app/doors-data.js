@@ -5,14 +5,14 @@
    Monarc / Iona oak finishes (raw, Whitethorn) have no swatch in the catalogue: approximate. */
 (function(){
 // kind: frame = constructed door (frame + centre panel), slab = flat door. rail = frame width (mm).
-// edge = the inner edge of the frame, as on the Springhill door photos: square (plain shaker), ogee (moulded), step (a flat step / bead), round (one rounded moulding, Anglesea – Denis).
+// edge = the inner edge of the frame, as on the Springhill door photos: square (plain shaker), step2 (two square steps, Aylesbury – Denis), step (a flat step / bead), round (one rounded moulding, Anglesea – Denis).
 // pal = which colour groups this range comes in (none = any colour).
 window.DOOR_RANGES = {
   shaker:    {name:'Shaker',        sup:'Generic', kind:'frame'},
   slim:      {name:'Slim shaker',   sup:'Generic', kind:'frame'},
   slab:      {name:'Slab',          sup:'Generic', kind:'slab'},
   ashford:   {name:'Ashford',   sup:'Springhill', kind:'frame', rail:102, mat:'Ash, open grain, painted',  pal:['paint','gallagher'], grain:1, edge:'square'},
-  aylesbury: {name:'Aylesbury', sup:'Springhill', kind:'frame', rail:90,  mat:'Ash, open grain, painted, moulded edge',  pal:['paint','gallagher'], grain:1, edge:'ogee'},
+  aylesbury: {name:'Aylesbury', sup:'Springhill', kind:'frame', rail:90,  mat:'Ash, open grain, painted, two steps inside the frame',  pal:['paint','gallagher'], grain:1, edge:'step2'},
   eglinton:  {name:'Eglinton',  sup:'Springhill', kind:'frame', rail:90,  mat:'Ash, open grain, painted, stepped edge',  pal:['paint','gallagher'], grain:1, edge:'step'},
   lyrath:    {name:'Lyrath',    sup:'Springhill', kind:'frame', rail:35,  mat:'Ash, open grain, painted (micro shaker)', pal:['paint','gallagher'], grain:1, edge:'square'},
   palermo:   {name:'Palermo',   sup:'Springhill', kind:'frame', rail:60,  mat:'Ash, open grain, painted',  pal:['paint','gallagher'], grain:1, edge:'square'},
