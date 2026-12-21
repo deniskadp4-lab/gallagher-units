@@ -29,6 +29,12 @@ const DRW_SOLID = 170, DRW_RAIL = 60;
 function rw(S, h, w, k){
   const R = RANGES[S.style] || RANGES.shaker;
   if (R.kind == 'slab') return 0;
+  if (R.rail){
+    // catalogue ranges (Denis: "real, like in the catalogue"): the range's own rail on doors, lift doors and drawers;
+    // only the low drawer (under 170) stays solid; the rail never eats the whole panel (at least 40 left)
+    if (k == 'drw' && h < DRW_SOLID) return 0;
+    return Math.max(0, Math.min(R.rail, (h - 40) / 2, (w - 40) / 2));
+  }
   if (k == 'drw'){
     if (h < DRW_SOLID) return 0;
     return Math.min(DRW_RAIL, S.style == 'shaker' ? Math.min(72, w*.13) : S.style == 'slim' ? 28 : R.rail);
@@ -846,6 +852,8 @@ function moveId(f, u){
 
 function frontBoxes(f, u, S, C, B){
   const D = u.D;
+  // ash ranges / wood-texture slabs (catalogue): the open grain shows through the paint (gl3d 'ashPaint')
+  if ((RANGES[S.style] || {}).grain){ const B0 = B; B = (...q) => { const o = B0(...q); if (o && o.c == C.door) o.gr = 1; return o; }; }
   // map (a along the face, b height, c out of the face) to a local box
   const put = (a0,a1,b0,b1,c0,c1,col,tag) => f.face=='A' ? B(a0,a1,b0,b1,D+c0,D+c1,col,tag) : B(D+c0,D+c1,b0,b1,a0,a1,col,tag);
   const ms = S.anim && !S.bare ? moveSteps(f, u) : null, mv = ms ? Object.assign(moveId(f, u), {s:ms}) : null;
@@ -902,6 +910,13 @@ function frontBoxes(f, u, S, C, B){
     box(x+m, x+w-m, y, y+m, 0, DT, C.door, 'front');
     box(x+m, x+w-m, y+h-m, y+h, 0, DT, C.door, 'front');
     box(x+m, x+w-m, y+m, y+h-m, 0, DT-7, C.door, 'front');
+    // the inner edge of the frame as on the catalogue photo: moulded (ogee, steps down to the panel) or a flat step
+    const E = (RANGES[S.style] || {}).edge;
+    const ring = (o, s, z) => { const a0 = x+m+o, a1 = x+w-m-o, b0 = y+m+o, b1 = y+h-m-o; if (a1 - a0 < 2*s + 10 || b1 - b0 < 2*s + 10) return;
+      box(a0, a0+s, b0, b1, 0, z, C.door, 'front'); box(a1-s, a1, b0, b1, 0, z, C.door, 'front');
+      box(a0+s, a1-s, b0, b0+s, 0, z, C.door, 'front'); box(a0+s, a1-s, b1-s, b1, 0, z, C.door, 'front'); };
+    if (E == 'ogee'){ ring(0, 7, DT-2); if (!S.lite) ring(7, 6, DT-4.5); }
+    else if (E == 'step') ring(0, 10, DT-3.5);
   } else if (f.k == 'glass'){
     const g = Math.max(m, 50);
     box(x, x+g, y, y+h, 0, DT, C.door, 'front'); box(x+w-g, x+w, y, y+h, 0, DT, C.door, 'front');
@@ -956,6 +971,7 @@ function worldBoxes(u, S){
     const o = {x0:Math.min(a[0],b[0]), x1:Math.max(a[0],b[0]), z0:Math.min(a[1],b[1]), z1:Math.max(a[1],b[1]), y0:p.y0 + u.elev, y1:p.y1 + u.elev, c:p.c, tag:p.tag};
     if (p.rot){ const q = toWorld(u, p.rot.px, p.rot.pz); o.rot = {px:q[0], pz:q[1], a:p.rot.a}; }   // toWorld turns by 90° steps: the angle stays
     if (p.mv) o.mv = mvW(p.mv);
+    if (p.gr) o.gr = 1;
     return o;
   });
   // a door / drawer that opens (room planner): its steps in room coordinates, its name with the unit's id
@@ -1044,6 +1060,12 @@ function frontSVG(f, S, C, Y){
       s += `<path d="${g}" stroke="#000" stroke-opacity=".07" stroke-width="2"/>`;
     }
     if (m > 0 && h - 2*m > 8) s += `<rect x="${x+m}" y="${y+m}" width="${w-2*m}" height="${h-2*m}" fill="#000" opacity=".08"/><path d="M${x+m} ${y+h-m}V${y+m}H${x+w-m}" stroke="#000" stroke-opacity=".35" stroke-width="4" fill="none"/><path d="M${x+m} ${y+h-m}H${x+w-m}V${y+m}" stroke="#fff" stroke-opacity=".35" stroke-width="3" fill="none"/>`;
+    // the inner edge as in the catalogue: moulded (ogee) = lines stepping in, step = one flat step
+    const E = (RANGES[S.style] || {}).edge;
+    const line = (o, op) => { const a = x+m+o, b = y+m+o, ww = w-2*m-2*o, hh = h-2*m-2*o; return ww > 20 && hh > 20 ?
+      `<path d="M${a} ${b+hh}V${b}H${a+ww}" stroke="#000" stroke-opacity="${op}" stroke-width="2.5" fill="none"/><path d="M${a} ${b+hh}H${a+ww}V${b}" stroke="#fff" stroke-opacity="${op}" stroke-width="2" fill="none"/>` : ''; };
+    if (m > 0 && E == 'ogee') s += line(5, .3) + line(9, .25) + line(13, .3);
+    if (m > 0 && E == 'step') s += line(10, .35);
   }
   if (S.handleType != 'none'){
     const p = handleSpot(f, m);

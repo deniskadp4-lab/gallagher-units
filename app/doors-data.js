@@ -5,20 +5,21 @@
    Monarc / Iona oak finishes (raw, Whitethorn) have no swatch in the catalogue: approximate. */
 (function(){
 // kind: frame = constructed door (frame + centre panel), slab = flat door. rail = frame width (mm).
+// edge = the inner edge of the frame, as on the Springhill door photos: square (plain shaker), ogee (moulded), step (a flat step / bead).
 // pal = which colour groups this range comes in (none = any colour).
 window.DOOR_RANGES = {
   shaker:    {name:'Shaker',        sup:'Generic', kind:'frame'},
   slim:      {name:'Slim shaker',   sup:'Generic', kind:'frame'},
   slab:      {name:'Slab',          sup:'Generic', kind:'slab'},
-  ashford:   {name:'Ashford',   sup:'Springhill', kind:'frame', rail:102, mat:'Ash, open grain, painted',  pal:['paint','gallagher'], grain:1},
-  aylesbury: {name:'Aylesbury', sup:'Springhill', kind:'frame', rail:90,  mat:'Ash, open grain, painted',  pal:['paint','gallagher'], grain:1},
-  eglinton:  {name:'Eglinton',  sup:'Springhill', kind:'frame', rail:90,  mat:'Ash, open grain, painted',  pal:['paint','gallagher'], grain:1},
-  lyrath:    {name:'Lyrath',    sup:'Springhill', kind:'frame', rail:35,  mat:'Ash, open grain, painted (micro shaker)', pal:['paint','gallagher'], grain:1},
-  palermo:   {name:'Palermo',   sup:'Springhill', kind:'frame', rail:60,  mat:'Ash, open grain, painted',  pal:['paint','gallagher'], grain:1},
-  anglesea:  {name:'Anglesea',  sup:'Springhill', kind:'frame', rail:80,  mat:'Smooth, painted',           pal:['paint','gallagher']},
-  grafton:   {name:'Grafton',   sup:'Springhill', kind:'frame', rail:80,  mat:'Smooth, painted',           pal:['paint','gallagher']},
-  lincoln:   {name:'Lincoln',   sup:'Springhill', kind:'frame', rail:92,  mat:'Smooth, painted',           pal:['paint','gallagher']},
-  casa:      {name:'Casa',      sup:'Springhill', kind:'slab',            mat:'18 mm paper faced MDF, painted', pal:['paint','gallagher']},
+  ashford:   {name:'Ashford',   sup:'Springhill', kind:'frame', rail:102, mat:'Ash, open grain, painted',  pal:['paint','gallagher'], grain:1, edge:'square'},
+  aylesbury: {name:'Aylesbury', sup:'Springhill', kind:'frame', rail:90,  mat:'Ash, open grain, painted, moulded edge',  pal:['paint','gallagher'], grain:1, edge:'ogee'},
+  eglinton:  {name:'Eglinton',  sup:'Springhill', kind:'frame', rail:90,  mat:'Ash, open grain, painted, stepped edge',  pal:['paint','gallagher'], grain:1, edge:'step'},
+  lyrath:    {name:'Lyrath',    sup:'Springhill', kind:'frame', rail:35,  mat:'Ash, open grain, painted (micro shaker)', pal:['paint','gallagher'], grain:1, edge:'square'},
+  palermo:   {name:'Palermo',   sup:'Springhill', kind:'frame', rail:60,  mat:'Ash, open grain, painted',  pal:['paint','gallagher'], grain:1, edge:'square'},
+  anglesea:  {name:'Anglesea',  sup:'Springhill', kind:'frame', rail:80,  mat:'Smooth, painted, moulded edge', pal:['paint','gallagher'], edge:'ogee'},
+  grafton:   {name:'Grafton',   sup:'Springhill', kind:'frame', rail:80,  mat:'Smooth, painted',           pal:['paint','gallagher'], edge:'square'},
+  lincoln:   {name:'Lincoln',   sup:'Springhill', kind:'frame', rail:92,  mat:'Smooth, painted, stepped edge', pal:['paint','gallagher'], edge:'step'},
+  casa:      {name:'Casa',      sup:'Springhill', kind:'slab',            mat:'18 mm paper faced MDF, wood grain texture, painted', pal:['paint','gallagher'], grain:1},
   solo:      {name:'Solo',      sup:'Springhill', kind:'slab',            mat:'18 mm paper faced MDF, smooth, painted', pal:['paint','gallagher']},
   monarc:    {name:'Monarc',    sup:'Springhill', kind:'frame', rail:35,  mat:'Solid oak frame, oak veneer panel (micro shaker)', pal:['oak'], grain:1},
   iona:      {name:'Iona',      sup:'Springhill', kind:'slab',            mat:'19 mm oak veneered MDF', pal:['oak'], grain:1},

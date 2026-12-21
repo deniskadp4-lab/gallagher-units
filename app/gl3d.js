@@ -94,12 +94,14 @@ function textures(){
   const st = noise2(24, 24, 9), sr = rand(13), fleck = new Float32Array(S * S);
   for (let i = 0; i < S*S*0.012; i++){ const k = Math.floor(sr() * S * S); fleck[k] = 0.12 + sr()*0.18; }
   const stone = (x, y) => 0.97 + 0.03*(st(x/S*24, y/S*24) - .5) - fleck[y*S + x];
+  // painted ash: the open grain shows through the paint, soft (no colour change, only the pores)
+  const ashW = woodFn(S, 41), ash = (x, y) => 0.99 + 0.42 * (ashW(x, y) - 0.95);
   const pn = noise2(128, 128, 21);
   const paint = (x, y) => 0.985 + 0.015*(pn(x/S*128, y/S*128) - .5);
   TEX = {
-    wood: makeTex(S, wood), planks: makeTex(S, planks), tiles: makeTex(S, tiles), stone: makeTex(S, stone), wall: makeTex(S, paint),
+    wood: makeTex(S, wood), planks: makeTex(S, planks), tiles: makeTex(S, tiles), stone: makeTex(S, stone), wall: makeTex(S, paint), ash: makeTex(S, ash),
     // world size (mm) of one texture tile
-    size: {wood:1100, planks:1200, tiles:1200, stone:700, wall:900}
+    size: {ash:700, wood:1100, planks:1200, tiles:1200, stone:700, wall:900}
   };
   return TEX;
 }
@@ -136,6 +138,7 @@ function kindOf(b, shell, name){
   if (t == 'app') return c == '#2b2d2f' ? 'darkMetal' : 'enamel';
   if (t == 'top') return isWood(c) ? 'woodTop' : c == '#b4b1aa' ? 'concrete' : 'stone';
   if (isWood(c)) return t == 'carcass' ? 'woodCarc' : 'wood';
+  if (b.gr && t == 'front') return 'ashPaint';
   if (t == 'carcass') return 'melamine';
   return 'paint';
 }
@@ -145,6 +148,7 @@ function materials(){
   const T = textures(), P = o => { ['clearcoat','clearcoatRoughness'].forEach(k => delete o[k]); return new THREE.MeshStandardMaterial(Object.assign({vertexColors:true, metalness:0}, o)); };   // Standard: fast on every PC and phone
   MATS = {
     paint:      P({roughness:0.5, clearcoat:0.25, clearcoatRoughness:0.45, map:T.wall}),          // satin painted fronts
+    ashPaint:   P({roughness:0.5, map:T.ash}),                                              // painted ash (Springhill ash ranges, Casa)
     wood:       P({roughness:0.55, clearcoat:0.2, clearcoatRoughness:0.5, map:T.wood}),
     woodCarc:   P({roughness:0.6, map:T.wood}),
     woodTop:    P({roughness:0.42, clearcoat:0.35, clearcoatRoughness:0.35, map:T.wood}),
@@ -167,7 +171,7 @@ function materials(){
     wall:       P({roughness:0.92, map:T.wall})
   };
   // world size of the texture on each material
-  MATS.scale = {paint:T.size.wall, wood:T.size.wood, woodCarc:T.size.wood, woodTop:T.size.wood, melamine:T.size.wall, stone:T.size.stone, concrete:T.size.stone,
+  MATS.scale = {ashPaint:T.size.ash, paint:T.size.wall, wood:T.size.wood, woodCarc:T.size.wood, woodTop:T.size.wood, melamine:T.size.wall, stone:T.size.stone, concrete:T.size.stone,
                 planks:T.size.planks, tiles:T.size.tiles, wall:T.size.wall};
   return MATS;
 }
@@ -267,7 +271,7 @@ class View3D {
     const build = (boxes, into) => { const by = {};
     boxes.forEach(b => (by[kindOf(b, shell, name)] = by[kindOf(b, shell, name)] || []).push(b));
     Object.entries(by).forEach(([k, list]) => {
-      const mat = M[k], sz = M.scale[k] || 1000, avg = mat.map ? mat.map.userData.avg : 1, grain = k == 'wood' || k == 'woodCarc' || k == 'woodTop';
+      const mat = M[k], sz = M.scale[k] || 1000, avg = mat.map ? mat.map.userData.avg : 1, grain = k == 'wood' || k == 'woodCarc' || k == 'woodTop' || k == 'ashPaint';
       const round = !shell && !mat.transparent && k != 'hole', tpl = round ? RB : FLAT;
       const n = list.length * tpl.length, P = new Float32Array(n*3), N = new Float32Array(n*3), C = new Float32Array(n*3), U = new Float32Array(n*2); let o = 0, q = 0;
       list.forEach(b => {
