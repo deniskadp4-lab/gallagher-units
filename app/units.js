@@ -860,8 +860,8 @@ function frontBoxes(f, u, S, C, B){
   const hr = S.open && UNITS[u.t].L && (f.k == 'door' || f.gut) ? hingeRot(f.face, u) : null;
   const om = S.open && !hr ? openMap(f, u) : null;
   const box = mv ? (...q) => { const o = put(...q); if (o) o.mv = mv; return o; }
-    : hr ? (...q) => { const o = put(...q); if (o) o.rot = hr; }
-    : om ? (a0,a1,b0,b1,c0,c1,col,tag) => { const r = om(a0,a1,b0,b1,c0,c1); put(r[0],r[1],r[2],r[3],r[4],r[5],col,tag); } : put;
+    : hr ? (...q) => { const o = put(...q); if (o) o.rot = hr; return o; }
+    : om ? (a0,a1,b0,b1,c0,c1,col,tag) => { const r = om(a0,a1,b0,b1,c0,c1); return put(r[0],r[1],r[2],r[3],r[4],r[5],col,tag); } : put;
   const {x, y, w, h} = f;
   if ((om || S.bare || mv) && f.k == 'drw'){
     // the drawer box behind the front (pulled out when open)
@@ -904,7 +904,14 @@ function frontBoxes(f, u, S, C, B){
     return;
   }
   const m = rw(S, h, w, f.k);
-  if (m > 0 && f.k != 'glass'){
+  if (m > 0 && f.k != 'glass' && (RANGES[S.style] || {}).one){
+    // one-piece door (Denis): one board with the panel routed out — no joints between stiles, rails and panel.
+    // Drawn as the back layer + the frame on it, every joint face kept square and one texture place (sq, tk)
+    const P = (a0, a1, b0, b1, c0, c1, sq) => { const o = box(a0, a1, b0, b1, c0, c1, C.door, 'front'); if (o) Object.assign(o, {sq, tk:'d' + u.id + f.face + x + ':' + y}); };
+    P(x, x+w, y, y+h, 0, DT-7, 'z1');
+    P(x, x+m, y, y+h, DT-7, DT, 'z0x1'); P(x+w-m, x+w, y, y+h, DT-7, DT, 'z0x0');
+    P(x+m, x+w-m, y, y+m, DT-7, DT, 'z0x0x1'); P(x+m, x+w-m, y+h-m, y+h, DT-7, DT, 'z0x0x1');
+  } else if (m > 0 && f.k != 'glass'){
     box(x, x+m, y, y+h, 0, DT, C.door, 'front');
     box(x+w-m, x+w, y, y+h, 0, DT, C.door, 'front');
     box(x+m, x+w-m, y, y+m, 0, DT, C.door, 'front');
@@ -974,8 +981,14 @@ function worldBoxes(u, S){
     if (p.rot){ const q = toWorld(u, p.rot.px, p.rot.pz); o.rot = {px:q[0], pz:q[1], a:p.rot.a}; }   // toWorld turns by 90° steps: the angle stays
     if (p.mv) o.mv = mvW(p.mv);
     if (p.gr) o.gr = 1;
+    // seamless pieces of one board (sq / tk / ga): the faces turned with the unit
+    if (p.tk) o.tk = u.id + ':' + p.tk;
+    if (p.sq) o.sq = p.sq.replace(/([xz])([01])/g, (_, a, sd) => { const sg = sd == '1' ? 1 : -1, d = dirW(a == 'x' ? sg : 0, a == 'z' ? sg : 0);
+      return Math.abs(d[0]) > .5 ? 'x' + (d[0] > 0 ? 1 : 0) : 'z' + (d[1] > 0 ? 1 : 0); });
+    if (p.ga != null) o.ga = p.ga == 1 ? 1 : Math.abs(dirW(p.ga == 0 ? 1 : 0, p.ga == 2 ? 1 : 0)[0]) > .5 ? 0 : 2;
     return o;
   });
+  function dirW(x, z){ const o0 = toWorld(u, 0, 0), q = toWorld(u, x, z); return [q[0] - o0[0], q[1] - o0[1]]; }
   // a door / drawer that opens (room planner): its steps in room coordinates, its name with the unit's id
   function mvW(m){
     if (cache.has(m)) return cache.get(m);

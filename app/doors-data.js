@@ -8,8 +8,10 @@
 // edge = the inner edge of the frame, as on the Springhill door photos: square (plain shaker), step2 (two square steps, Aylesbury – Denis), step (a flat step / bead), round (one rounded moulding, Anglesea – Denis).
 // pal = which colour groups this range comes in (none = any colour).
 window.DOOR_RANGES = {
-  shaker:    {name:'Shaker',        sup:'Generic', kind:'frame'},
-  slim:      {name:'Slim shaker',   sup:'Generic', kind:'frame'},
+  // one: one-piece door (routed MDF, vinyl wrapped: OS Doors / Uform style) — drawn as one piece in 3D, no joints (Denis).
+  // Springhill frame ranges are 'constructed doors' (5 pieces: 2 stiles, 2 rails, panel): joints show.
+  shaker:    {name:'Shaker',        sup:'Generic', kind:'frame', one:1, mat:'One-piece door (routed MDF)'},
+  slim:      {name:'Slim shaker',   sup:'Generic', kind:'frame', one:1, mat:'One-piece door (routed MDF)'},
   slab:      {name:'Slab',          sup:'Generic', kind:'slab'},
   ashford:   {name:'Ashford',   sup:'Springhill', kind:'frame', rail:102, mat:'Ash, open grain, painted',  pal:['paint','gallagher'], grain:1, edge:'square'},
   aylesbury: {name:'Aylesbury', sup:'Springhill', kind:'frame', rail:90,  mat:'Ash, open grain, painted, two steps inside the frame',  pal:['paint','gallagher'], grain:1, edge:'step2'},
