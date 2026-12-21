@@ -916,6 +916,8 @@ function frontBoxes(f, u, S, C, B){
       box(a0, a0+s, b0, b1, 0, z, C.door, 'front'); box(a1-s, a1, b0, b1, 0, z, C.door, 'front');
       box(a0+s, a1-s, b0, b0+s, 0, z, C.door, 'front'); box(a0+s, a1-s, b1-s, b1, 0, z, C.door, 'front'); };
     if (E == 'ogee'){ ring(0, 7, DT-2); if (!S.lite) ring(7, 6, DT-4.5); }
+    // one rounded moulding (Anglesea, Denis): a quarter round 8 wide from the frame face down to the panel
+    else if (E == 'round'){ if (S.lite) ring(0, 8, DT-2.5); else [[0, 3, -0.6], [3, 2.5, -2.2], [5.5, 2.5, -4.6]].forEach(([o, s, dz]) => ring(o, s, DT + dz)); }
     else if (E == 'step') ring(0, 10, DT-3.5);
   } else if (f.k == 'glass'){
     const g = Math.max(m, 50);
@@ -1066,6 +1068,9 @@ function frontSVG(f, S, C, Y){
       `<path d="M${a} ${b+hh}V${b}H${a+ww}" stroke="#000" stroke-opacity="${op}" stroke-width="2.5" fill="none"/><path d="M${a} ${b+hh}H${a+ww}V${b}" stroke="#fff" stroke-opacity="${op}" stroke-width="2" fill="none"/>` : ''; };
     if (m > 0 && E == 'ogee') s += line(5, .3) + line(9, .25) + line(13, .3);
     if (m > 0 && E == 'step') s += line(10, .35);
+    if (m > 0 && E == 'round' && w - 2*m > 40 && h - 2*m > 40){   // one rounded moulding: light on the top / left, shade where it meets the panel
+      const a = x+m, b = y+m, ww = w-2*m, hh = h-2*m;
+      s += `<rect x="${a+4}" y="${b+4}" width="${ww-8}" height="${hh-8}" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="5"/>` + line(8, .3); }
   }
   if (S.handleType != 'none'){
     const p = handleSpot(f, m);

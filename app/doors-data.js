@@ -5,7 +5,7 @@
    Monarc / Iona oak finishes (raw, Whitethorn) have no swatch in the catalogue: approximate. */
 (function(){
 // kind: frame = constructed door (frame + centre panel), slab = flat door. rail = frame width (mm).
-// edge = the inner edge of the frame, as on the Springhill door photos: square (plain shaker), ogee (moulded), step (a flat step / bead).
+// edge = the inner edge of the frame, as on the Springhill door photos: square (plain shaker), ogee (moulded), step (a flat step / bead), round (one rounded moulding, Anglesea – Denis).
 // pal = which colour groups this range comes in (none = any colour).
 window.DOOR_RANGES = {
   shaker:    {name:'Shaker',        sup:'Generic', kind:'frame'},
@@ -16,7 +16,7 @@ window.DOOR_RANGES = {
   eglinton:  {name:'Eglinton',  sup:'Springhill', kind:'frame', rail:90,  mat:'Ash, open grain, painted, stepped edge',  pal:['paint','gallagher'], grain:1, edge:'step'},
   lyrath:    {name:'Lyrath',    sup:'Springhill', kind:'frame', rail:35,  mat:'Ash, open grain, painted (micro shaker)', pal:['paint','gallagher'], grain:1, edge:'square'},
   palermo:   {name:'Palermo',   sup:'Springhill', kind:'frame', rail:60,  mat:'Ash, open grain, painted',  pal:['paint','gallagher'], grain:1, edge:'square'},
-  anglesea:  {name:'Anglesea',  sup:'Springhill', kind:'frame', rail:80,  mat:'Smooth, painted, moulded edge', pal:['paint','gallagher'], edge:'ogee'},
+  anglesea:  {name:'Anglesea',  sup:'Springhill', kind:'frame', rail:80,  mat:'Smooth, painted, one rounded moulding inside the frame', pal:['paint','gallagher'], edge:'round'},
   grafton:   {name:'Grafton',   sup:'Springhill', kind:'frame', rail:80,  mat:'Smooth, painted',           pal:['paint','gallagher'], edge:'square'},
   lincoln:   {name:'Lincoln',   sup:'Springhill', kind:'frame', rail:92,  mat:'Smooth, painted, stepped edge', pal:['paint','gallagher'], edge:'step'},
   casa:      {name:'Casa',      sup:'Springhill', kind:'slab',            mat:'18 mm paper faced MDF, wood grain texture, painted', pal:['paint','gallagher'], grain:1},
