@@ -54,6 +54,21 @@ function drawerSetLabel(o){ return o[1] + ' — ' + setItems(o[0]).map(f => f.h 
 /* Gola profile colour follows the handle colour */
 const GOLA_C = {brass:['Brass','#b39062'], black:['Graphite','#3d4042'], chrome:['Aluminium','#b5b9bc']};
 const GOLA_TOP = 40;            // Springhill Gola grid: 715 fronts under the channel of a 755 base unit
+/* Gola base (Denis, photos): the gables are notched at the front for the profiles, 27 deep:
+   57 high at the top (L profile), 75 high for the middle channel (C profile) */
+const GOLA_ND = 27, GOLA_NTOP = 57, GOLA_NMID = 75;
+/* the notches of a Gola base unit, [y0, y1] from the floor of the carcass */
+function golaNotches(u){
+  if ((UNITS[u.t] || {}).gola != 'h') return [];
+  return golaFronts(u).filter(f => f.notch).map(f => f.notch);
+}
+/* split [0, H] at the notches: pieces [y0, y1, notched] */
+function golaCuts(H, ns){
+  const out = []; let y = 0;
+  ns.slice().sort((a, b) => a[0] - b[0]).forEach(([a, b]) => { if (a > y) out.push([y, a, false]); out.push([Math.max(a, y), Math.min(b, H), true]); y = b; });
+  if (y < H) out.push([y, H, false]);
+  return out;
+}
 const golaColour = S => (GOLA_C[S.handle] || GOLA_C.chrome)[1];
 /* top of the oven in an oven base: under the Gola channel, else at the carcass top */
 const RET_GAP = 40;   // blind corner: the return of the L filler stands 40 mm from the door (Denis)
@@ -160,14 +175,21 @@ function golaFronts(u){
   const {W, H} = u, g = UNITS[u.t].gola, k = kindOf(u), out = [], T = H - GOLA_TOP;
   const put = list => list.forEach(f => out.push(Object.assign(f, {face:'A', hp:'none'})));
   const ch = (x, y, w, h, c0, c1) => out.push({x, y, w, h, k:'gola', hp:'none', face:'A', c0, c1});
+  /* the profile in its notch (face coordinates: c = 0 is the carcass front, the notch is c −27..0), 2 mm aluminium */
+  const prof = (y0, y1, top) => {
+    const n = {x:0, y:y0, w:W, h:y1 - y0, k:'gola', hp:'none', face:'A', c0:-GOLA_ND, c1:-GOLA_ND + 2, notch:[y0, y1]};
+    out.push(n);                                                   // back web
+    ch(0, y0, W, 2, -GOLA_ND, 0); ch(0, y0, W, 10, -2, 0);         // bottom flange with its front lip
+    if (!top){ ch(0, y1 - 2, W, 2, -GOLA_ND, 0); ch(0, y1 - 10, W, 10, -2, 0); }   // C profile: the top flange too
+  };
   if (g == 'h'){
-    ch(0, T + G, W, H - T - G, -2, 1);
+    prof(H - GOLA_NTOP, H, true);
     if (k == 'drawer'){
       const o = drawerSet(u), it = o ? setItems(o[0]) : [{h:T, k:'drw'}];
       const lo = it[it.length - 1]; put(across(2, W-2, 0, lo.h, lo.k, 'none', 1));
       let c = T;
       it.slice(0, -1).forEach(f => { put(across(2, W-2, c - f.h, f.h, f.k, 'none', 1)); c -= f.h + G; });
-      if (it.length > 1 && c + G - lo.h > 10) ch(0, lo.h + G, W, c - lo.h, -2, 1);
+      if (it.length > 1 && c + G - lo.h > 10){ const m = (lo.h + c + G) / 2; prof(m - GOLA_NMID/2, m + GOLA_NMID/2, false); }
     } else if (k == 'ovenBase'){
       out.push(...across(2, W-2, T - 585, 585, 'oven', 'none', 1).map(f => Object.assign(f, {face:'A'})));
       out.push({x:2, y:0, w:W-4, h:110, k:'filler', hp:'none', face:'A', blind:1});
@@ -409,7 +431,11 @@ function parts(u, S){
   const app = u.t == 'amFridge', cc = app ? '#a9adb0' : C.carc, inside = S.open || S.bare || S.anim || (K == 'sink' && def.layer == 'base');
   const back = C.carc, T = 18,   // 18 mm solid back: the same board as the carcass
     rv = def.rvoid || 0;
-  if (!inside) { B(0, W, 0, H, 0, D, cc, 'carcass'); if (L) B(0, D, 0, H, D, W2, C.carc, 'carcass'); }
+  const gn = def.gola == 'h' ? golaNotches(u) : [], gcut = golaCuts(H, gn);
+  // a carcass board up the unit, notched at the front for the Gola profiles (pieces of one board: no seams)
+  const gable = (x0, x1, k) => !gn.length ? B(x0, x1, 0, H, 0, D, cc, 'carcass') : gcut.forEach(([a, b, n], i) => Object.assign(B(x0, x1, a, b, 0, n ? D - GOLA_ND : D, cc, 'carcass'),
+    {tk:k + u.id + x0, ga:1, sq:(i > 0 ? 'y0' : '') + (i < gcut.length - 1 ? 'y1' : '')}));
+  if (!inside) { if (gn.length) gable(0, W, 'GC'); else B(0, W, 0, H, 0, D, cc, 'carcass'); if (L) B(0, D, 0, H, D, W2, C.carc, 'carcass'); }
   else if (app){
     const t = 30, bz = 40, inner = '#eef1f2';
     B(0, t, 0, H, 0, D, cc, 'carcass'); B(W - t, W, 0, H, 0, D, cc, 'carcass');
@@ -445,7 +471,7 @@ function parts(u, S){
         B(q.z - 2.5, q.z + 2.5, q.y - 2.5, q.y + 3.5, W2 - T - 12, W2 - T, PIN, 'pin'); });
     }
   } else {
-    B(0, T, 0, H, 0, D, cc, 'carcass'); B(W - T, W, 0, H, 0, D, cc, 'carcass');
+    gable(0, T, 'GL'); gable(W - T, W, 'GR');
     // the bifold unit stands on the worktop with no bottom: the worktop is its floor
     // bottom and top are as deep as the shelves (Denis: "if it says 470, draw 470"): from the front
     // back to the solid back; the back runs from the floor to the top behind them, the void behind it
@@ -456,7 +482,7 @@ function parts(u, S){
       // Top: a 100 rail flat at the front, a 100 rail upright at the back of the gables.
       Object.assign(B(T, W - T, T, T + H - 315, SINK_BACK - T, SINK_BACK, back, 'carcass'), {ga:1});
     } else {
-      if (!RAILS) B(T, W - T, H - T, H, rv + T, D, cc, 'carcass');
+      if (!RAILS) B(T, W - T, H - T, H, rv + T, gn.length ? D - GOLA_ND : D, cc, 'carcass');   // Gola: the top stops at the profile
       // oven base: no solid back (Denis); every solid back has the grain top to bottom (Denis, ga:1)
       if (K != 'ovenBase') Object.assign(B(T, W - T, 0, H, rv, rv + T, back, 'carcass'), {ga:1});
     }
@@ -837,6 +863,7 @@ function frontBoxes(f, u, S, C, B){
     if (S.bare) box(x+37, x+w-37, y+15, y+15+bh, e-12, e, gc, 'front');
   }
   if ((S.open || S.bare || S.anim || kindOf(u) == 'sink') && (f.k == 'door' || f.k == 'glass') && !f.fold && u.t != 'amFridge') hingeBoxes(f, u, put, S.bare ? null : box);
+  if (S.bare && f.k == 'gola' && f.c1 <= 0){ put(f.x, f.x + f.w, f.y, f.y + f.h, f.c0, f.c1, golaColour(S), 'front'); return; }   // the Gola profiles stay (in the carcass notches)
   if (S.bare) return;                                           // no fronts: only the carcass and what is inside
   if ((om || mv) && u.t == 'tallFridge' && f.k == 'door'){
     // integrated fridge: the appliance door is fixed behind the furniture door and opens with it
