@@ -11,7 +11,7 @@
    - Tall display stands on the worktop (no plinth). Blind corner: filler next to the door (default 40).
    - Tall larder / fridge door heights: standard door heights of one supplier (data/door_sizes.json),
      combinations made by tools/export_oven_data.py (TALL_DOORS in oven-data.js). doorSel = max doors.
-   - Oven base: 600 wide only, always with a hob on top (Denis). Tall fridge housing: 600 wide only.
+   - Oven base: 600 wide only, always with a hob on top (Denis). Tall fridge housing and tall oven housing: 600 wide only.
    - Blind corner: L filler = panel next to the door (default 140) + return at 90 deg (35-40) that the next run butts against.
    - Bifold unit (key tallDisplay): on the worktop, no bottom, lower 500 open, fixed shelf, divider + 4 removable shelves, void 17; 3-4 doors fold (4: two each way).
    - Depth and shelves (Denis, 2026-12-16): depth 570 everywhere, shelves 470 everywhere
@@ -50,7 +50,7 @@ window.UNITS = {
   broomLarder: {label:'Broom larder',           group:'Tall units', layer:'tall', as:'tallLarder', w:[300,1000,600], d:[570,570,570], dFixed:true, h:[1965,2155,2145], hStd:TALL_H, hFixed:true, rvoid:27, ovenH:true, doorSel:3,
                 note:'Tall larder for brooms: only one fixed shelf high at the top (as on the tall larder), the rest open. Door heights as the tall larder.'},
   tallFridge:  {label:'Tall fridge housing',    group:'Tall units', layer:'tall', w:[600,600,600], d:[570,570,570], dFixed:true, h:[1965,2155,2145], hStd:TALL_H, hFixed:true, rvoid:27, ovenH:true, doorSel:2, ff:true},
-  tallOven:    {label:'Tall oven housing',      group:'Tall units', layer:'tall', w:[300,1000,600], d:[570,570,570], dFixed:true, h:[1965,2155,2145], hStd:TALL_H, hFixed:true, rvoid:27, ovenH:true, oven:true,
+  tallOven:    {label:'Tall oven housing',      group:'Tall units', layer:'tall', w:[600,600,600], d:[570,570,570], dFixed:true, h:[1965,2155,2145], hStd:TALL_H, hFixed:true, rvoid:27, ovenH:true, oven:true,
                 note:'Exact oven / micro / drawer layouts for the workshop are in the Oven tall units section.'},
   cornerLarder:{label:'Larder corner unit (L)', group:'Tall units', layer:'tall', w:[850,1300,900], w2:[850,1300,900], w2Label:'Second width', d:[570,570,570], dFixed:true, h:[1965,2155,2150], hStd:TALL_H, hFixed:true, rvoid:27, ovenH:true, L:true,
                 note:'Sizes from the Gallagher Corner Unit Calculator: larder corner 570 deep, shelves 470, 180° (crocodile) hinges, gutter between the doors (none, or door material fixed to the door on top).'},

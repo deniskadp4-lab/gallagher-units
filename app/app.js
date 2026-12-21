@@ -391,6 +391,7 @@ function bindCat3D(){
 const units = () => st.units || (st.units = []);
 /* fixed depths (570) also for units already in the room (tall units were adjustable before v1.0.28) */
 units().forEach(u => { const d = UNITS[u.t]; if (d && d.dFixed) u.D = d.d[2];
+  if (d && d.w[0] == d.w[1]) u.W = d.w[0];   // fixed-width units (oven base, fridge / oven housing 600)
   if (u.t == 'tallDisplay'){ u.H = d.h[2]; if (!GU.bifoldDoors(u.W).includes(u.nd)) u.nd = GU.displayDoors(u); } });   // bifold: adjustable again (Denis, v1.0.69)
 const byId = id => units().find(u => u.id == id);
 function addUnit(t, opt){
