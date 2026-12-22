@@ -129,6 +129,40 @@ function doorsHTML(){
       <p class="hint" style="margin:3px 0 0">${esc(R.name || '')}${R.sup && R.sup != 'Generic' ? ' (' + esc(R.sup) + ')' : ''}${R.mat ? ' · ' + esc(R.mat) : ''} · <b>${esc((C[effDoor] || C.sage)[0])}</b>${z && !dv ? ' (as base)' : ''}</p></div>`;
   }).join('');
 }
+/* the finished kitchen (3D of the room only): end panels, cornice, pelmet, LED. Kept in the plan only when it is
+   not the usual setting, so plans saved before are not "changed". Day / evening is only a view (st.light). */
+const LOOK0 = {ends:true, cornice:'', pelmet:'', led:true};
+const lookOf = s => { const o = {}; Object.keys(LOOK0).forEach(k => o[k] = s[k] === undefined ? LOOK0[k] : s[k]); return o; };
+function lookHTML(){
+  const o = lookOf(S()), opt = (L, v) => L.map(([k, n]) => `<option value="${k}" ${k == v ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  const prof = P => [['', 'None']].concat(Object.entries(P).map(([k, p]) => [k, p.name]));
+  return `<div class="row">
+    <div><label class="f" for="lkEnds">End panels</label><select id="lkEnds" data-look="ends">${opt([['1', '18 mm, door colour'], ['', 'None']], o.ends ? '1' : '')}</select></div>
+    <div><label class="f" for="lkLed">Lights under wall units</label><select id="lkLed" data-look="led">${opt([['1', 'LED strip'], ['', 'None']], o.led ? '1' : '')}</select></div>
+    <div><label class="f" for="lkCo">Cornice</label><select id="lkCo" data-look="cornice">${opt(prof(GU.CORNICE), o.cornice)}</select></div>
+    <div><label class="f" for="lkPe">Pelmet</label><select id="lkPe" data-look="pelmet">${opt(prof(GU.PELMET), o.pelmet)}</select></div>
+    <div><label class="f" for="lkLight">Room light</label><select id="lkLight" data-look="light">${opt([['day', 'Day'], ['evening', 'Evening']], st.light || 'day')}</select></div></div>
+    <p class="hint" id="lookNote"></p>`;
+}
+function setLook(k, v){
+  if (k == 'light'){ st.light = v; save(); }
+  else { const val = k == 'ends' || k == 'led' ? !!v : v; if (val === LOOK0[k]) delete S()[k]; else S()[k] = val; save(); }
+  drawLook(); redrawRoom(true);
+}
+function drawLook(){
+  $('finishLook').innerHTML = lookHTML(); lookNote();
+  const ev = st.light == 'evening'; $('lightBtn').setAttribute('aria-pressed', ev); $('lightBtn').textContent = ev ? 'Day light' : 'Evening light';
+}
+/* how many panels, and what does not fit */
+function lookNote(){
+  const el = $('lookNote'); if (!el) return; const o = lookOf(S()), F = lastRun, U = units(); let t = 'For the look of the 3D only: not in the printed plan. ';
+  if (F && o.ends){ const L = Object.values(F.ends).flatMap(e => [e.a.k, e.b.k]), n = L.filter(k => k == 'panel').length, m = L.filter(k => k == 'skin').length;
+    t += `${n} end panel${n == 1 ? '' : 's'} (18 mm each, outside the unit size).`;
+    if (m) t += ` ${m} side${m == 1 ? '' : 's'} next to a lower or shallower unit only in the door colour: leave 18 mm there if you fit a panel.`; }
+  if (F && o.cornice && U.some(u => /wall|tall/.test(UNITS[u.t].layer)) && !Object.values(F.ends).some(e => e.co)) t += ` The cornice needs ${GU.CORNICE[o.cornice].h} mm free above the units: there is not enough height.`;
+  el.textContent = t;
+}
+document.addEventListener('change', e => { const k = e.target.dataset && e.target.dataset.look; if (k) setLook(k, e.target.value); });
 function finishHTML(){
   const C = GU.COLORS, s = S();
   const sel = (id, obj, v) => `<select data-fin="${id}">` + Object.entries(obj).map(([k,[n]]) => `<option value="${k}" ${k==v?'selected':''}>${esc(n)}</option>`).join('') + '</select>';
@@ -160,6 +194,7 @@ document.addEventListener('click', e => {
 });
 function refreshFinish(){
   if ($('finishRoom')) $('finishRoom').innerHTML = finishHTML();
+  drawLook();
   renderCat(); redrawRoom(true);
 }
 
@@ -764,7 +799,8 @@ function bindRoomInputs(){
     el.onchange = () => { const v = Math.round(clamp(+el.value || 0, +el.min, +el.max)); el.value = v; o()[k] = v; save(); renderCat(); redrawRoom(true); fitCam(false); }; });
   $('sWa').checked = S().wallAuto;
   $('sWa').onchange = () => { S().wallAuto = $('sWa').checked; if (!S().wallAuto) S().wallTop = $('sWy').value = wallLine(); save(); redrawRoom(true); };
-  $('finishRoom').innerHTML = finishHTML();
+  $('finishRoom').innerHTML = finishHTML(); drawLook();
+  $('lightBtn').onclick = () => setLook('light', st.light == 'evening' ? 'day' : 'evening');
   document.querySelectorAll('#viewMode .chip').forEach(b => b.onclick = () => { st.vm = b.dataset.vm; save(); applyVM(); });
   $('exBtn').onclick = () => { if ((units().length || openings().length) && !confirm('Replace the room with the example kitchen?\n\nAll units, windows and doors in the room will be removed.')) return; hist.mark = st.order || {id:null, snap:null}; example(); };
   $('clrBtn').onclick = () => { if (units().length && confirm('Remove all units from the room?')){ hist.mark = st.order || {id:null, snap:null}; st.units = []; st.sel = null; save(); redrawRoom(true); markClean(null); } };
@@ -838,7 +874,7 @@ function wallBoxes(w, c){
    measuring direction runs right to left */
 const hingeHi = o => (o.hinge == 'R') !== (o.wall == 'F' || o.wall == 'L');
 const FRAME = '#f3f1ec', GLASS_W = '#cfdcdf', LEVER = '#c4c8cc';
-function openingParts(w){
+function openingParts(w, ev){
   const out = [], P = (...a) => out.push(onWall(w, ...a));
   openings().filter(o => o.wall == w).forEach(o => {
     const {x0, x1, y0, y1} = openSpan(o), f = 60;
@@ -848,6 +884,7 @@ function openingParts(w){
       const n = Math.max(1, Math.round((x1 - x0) / 700)), pw = (x1 - x0) / n;
       for (let i = 1; i < n; i++){ const m = x0 + i * pw; P(m - 30, m + 30, y0 + f, y1 - f, 20, 90, FRAME, 'carcass'); }
       P(x0 + f, x1 - f, y0 + f, y1 - f, 52, 58, GLASS_W, 'glass');
+      P(x0, x1, y0, y1, 97, 99, ev ? '#26364d' : '#e8f1f7', 'sky');               // what is outside
       P(x0 - 40, x1 + 40, y0 - 25, y0, -30, 20, FRAME, 'carcass');            // window board inside
     } else {
       const ar = 70, hl = hingeHi(o);
@@ -1028,7 +1065,12 @@ $('plan').addEventListener('wheel', e => { e.preventDefault(); zoomPlanAt(pz.k *
 function svgPt(svg, e){ const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(svg.getScreenCTM().inverse()); }
 
 /* ---------- 3D ---------- */
-let view = null, dirty = true, meshKey = '';
+/* evening: round lamps in the ceiling, about every 1.2 m (for the look) */
+function downlights(){
+  const R = st.room, at = len => { const n = Math.max(1, Math.round((len - 1900) / 1200) + 1); return Array.from({length:n}, (_, i) => n == 1 ? len/2 : 950 + (len - 1900) * i / (n - 1)); };
+  return at(R.L).flatMap(x => at(R.W).flatMap(z => [[48, 20], [20, 48], [36, 36]].map(([a, b]) => ({x0:x - a, x1:x + a, z0:z - b, z1:z + b, y0:R.H - 3, y1:R.H, c:'#fff3dc', tag:'led'}))));
+}
+let view = null, dirty = true, meshKey = '', lastRun = null;
 function ensureView(){
   if (view) return;
   try { view = new GL3D.View3D($('cv')); }
@@ -1050,15 +1092,24 @@ function build3D(){
   if (!view) return;
   const R = st.room, s = S(), C = GU.COLORS, wc = C.wall[s.wall][1], fc = C.floor[s.floor][1], t = 100;
   view.setGroup('floor', [{x0:-t, x1:R.L + t, y0:-30, y1:0, z0:-t, z1:R.W + t, c:fc}], e => e[1] > 0);
+  const lk = lookOf(s), ev = st.light == 'evening', fin = {ends:lk.ends, cornice:lk.cornice, pelmet:lk.pelmet, led:lk.led};
+  units().forEach(prep); lastRun = GU.finishRun(units(), s, R, fin); lookNote();
+  view.setGroup('ceil', [{x0:-t, x1:R.L + t, y0:R.H, y1:R.H + 30, z0:-t, z1:R.W + t, c:'#f4f2ec'}].concat(ev ? downlights() : []), e => e[1] < R.H);
+  // light: LED strips, windows (daylight comes from the side with the windows)
+  const wins = openings().filter(o => o.k == 'window').map(o => { const {x0, x1, y0, y1} = openSpan(o), w = o.wall, m = (x0 + x1)/2, h = (x1 - x0)/2, y = (y0 + y1)/2;
+    const p = w == 'B' ? [m, y, 0] : w == 'F' ? [m, y, R.W] : w == 'L' ? [0, y, m] : [R.L, y, m], u = {B:[h,0,0], F:[-h,0,0], L:[0,0,-h], R:[0,0,h]}[w];
+    return {p, u, v:[0, (y1 - y0)/2, 0], w, s:h*(y1 - y0)}; }).sort((a, b) => b.s - a.s);
+  const side = k => wins.filter(w => w.w == k).reduce((a, w) => a + w.s, 0);
+  view.setLook({mode:ev ? 'evening' : 'day', leds:[...lastRun.leds].sort((a, b) => Math.hypot(b.a[0]-b.b[0], b.a[2]-b.b[2]) - Math.hypot(a.a[0]-a.b[0], a.a[2]-a.b[2])), wins, mirror:side('R') > side('L')});
   // walls with the windows and doors cut out; frames, glass and door leaves hide with their wall
   const face = {B: e => e[2] > 0, F: e => e[2] < R.W, L: e => e[0] > 0, R: e => e[0] < R.L};
-  Object.keys(WALLS).forEach(w => { view.setGroup('w' + w, wallBoxes(w, wc), face[w]); view.setGroup('o' + w, openingParts(w), face[w], true); });
+  Object.keys(WALLS).forEach(w => { view.setGroup('w' + w, wallBoxes(w, wc), face[w]); view.setGroup('o' + w, openingParts(w, ev), face[w], true); });
   // doors and drawers drawn shut, each one can open with an animation (click it, or "Open doors").
   // Every unit is its own 3D group, built again only when it changed (moving one unit stays smooth).
   const s3 = Object.assign({}, s, {open:false, anim:true, lite:true}), sk = JSON.stringify(s3), built = view._built || (view._built = {}), seen = new Set();
-  units().forEach(u => { prep(u); const name = 'u' + u.id, key = JSON.stringify(u) + sk; seen.add(name);
+  units().forEach(u => { prep(u); const name = 'u' + u.id, E = lastRun.ends[u.id], key = JSON.stringify(u) + sk + JSON.stringify(E || 0); seen.add(name);
     if (built[name] === key) return; built[name] = key;
-    view.setGroup(name, GU.worldBoxes(u, s3));
+    view.setGroup(name, GU.worldBoxes(u, E ? Object.assign({}, s3, {ends:E}) : s3));
     new Set(Object.values(view.movers).filter(r => r.g == name).map(r => r.grp)).forEach(k => { if (roomOpen[k]) view.openGroup(k, true, true); }); });
   Object.keys(built).forEach(n => { if (!seen.has(n)){ view.removeGroup(n); delete built[n]; } });
   buildSel();

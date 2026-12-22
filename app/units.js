@@ -566,6 +566,9 @@ function parts(u, S){
       leg(zf, zf); leg(zb, zb);                      // inner corner (front) and the corner at the back
     }
   }
+  // finished run (room planner, S.ends): end panels, cornice, pelmet, LED strip
+  const E = S.ends || {}, ea = E.a && E.a.k == 'panel' ? PANEL_T : 0, eb = E.b && E.b.k == 'panel' ? PANEL_T : 0;
+  if (S.ends) dress(u, E, onFloor ? -u.elev : 0, C, B);
   // plinth (set back 60 from the carcass front)
   if (onFloor && u.elev > 0){
     const p0 = D - 78, p1 = D - 60;
@@ -581,7 +584,7 @@ function parts(u, S){
       const ow = Math.min(W - 100, 860), cx = W/2, x0 = cx - ow/2, x1 = cx + ow/2, z0 = 40, z1 = Math.min(wd - 50, 550);
       const drain = ow >= 760, bx0 = x0 + 30, bx1 = drain ? bx0 + 400 : x1 - 30, bz0 = z0 + 60, bz1 = Math.min(z1 - 30, D - 105), bd = 180;
       // worktop round the cut-out
-      B(0, bx0, H, y, 0, wd, C.top, 'top'); B(bx1, W, H, y, 0, wd, C.top, 'top');
+      B(-ea, bx0, H, y, 0, wd, C.top, 'top'); B(bx1, W + eb, H, y, 0, wd, C.top, 'top');
       B(bx0, bx1, H, y, 0, bz0, C.top, 'top'); B(bx0, bx1, H, y, bz1, wd, C.top, 'top');
       if (L) B(0, wd, H, y, wd, W2, C.top, 'top');
       // rim (1.5 mm) round the opening
@@ -605,10 +608,10 @@ function parts(u, S){
       B(wx - 10, wx + 10, y + 245, y + 290, wz - 22, wz, STEEL, 'tap');
       B(wx + 13, wx + 70, y + 180, y + 190, tz - 5, tz + 5, STEEL, 'tap');
     } else {
-      if (!L) B(0, W, H, y, 0, wd, C.top, 'top');
+      if (!L) B(-ea, W + eb, H, y, 0, wd, C.top, 'top');
       else {   // L worktop in one piece, no joint (Denis): pieces with square seamless joints, one texture place
         const P = (x0, x1, z0, z1, sq) => Object.assign(B(x0, x1, H, y, z0, z1, C.top, 'top'), {sq, tk:'wt', ga:0});
-        P(0, wd, 0, wd, 'x1z1'); P(wd, W, 0, wd, 'x0'); P(0, wd, wd, W2, 'z0'); }
+        P(0, wd, 0, wd, 'x1z1'); P(wd, W + eb, 0, wd, 'x0'); P(0, wd, wd, W2 + ea, 'z0'); }
     }
     if (K == 'hob' || K == 'ovenBase'){          // an oven base always has a hob on top
       /* induction hob: black glass 590 x 520 with a ground edge, four zones as light rings, touch controls */
@@ -624,6 +627,110 @@ function parts(u, S){
   // fronts
   fronts(u).forEach(f => frontBoxes(f, u, S, C, B));
   return out;
+}
+
+/* ---------- the finished kitchen (room planner, for the look): end panels, cornice, pelmet, LED ----------
+   Sizes from the Springhill catalogue 2025: gable 18 thick (base 905 × 605 and tall 2440 × 605, so they
+   stand on the floor; wall 720 × 325), cornice Georgian 78 × 51, cornice/pelmet Flair 50 × 30 and
+   Modern board 19 × 100, pelmet Georgian 48 × 47. Cut to the unit. The profile shapes are drawn near enough. */
+const PANEL_T = 18;
+const cove = [0,1,2,3,4,5,6].map(i => { const t = i/6*Math.PI/2; return [16 + 42*Math.sin(t), 8 + 32*(1 - Math.cos(t))]; });
+const GEO = [[0,4],[8,4],[8,8],[16,8]].concat(cove.slice(1), [[58,45],[64,45],[70,51],[78,51]]);
+/* profile: [distance from the unit, how far it stands out from the door face]; th = its thickness behind the door face */
+const CORNICE = {
+  modern:{name:'Modern board 19 × 100', h:19, th:80, pr:[[0,20],[19,20]]},
+  flair:{name:'Flair 50 × 30', h:50, th:18, pr:[[0,2],[6,2],[40,28],[50,28]]},
+  georgian:{name:'Georgian 78 × 51', h:78, th:18, pr:GEO}
+};
+const PELMET = {
+  modern:CORNICE.modern, flair:CORNICE.flair,
+  georgian:{name:'Georgian 48 × 47', h:48, th:18, pr:GEO.map(([a, b]) => [a*48/78, b*47/51])}
+};
+function dress(u, E, y0, C, B){
+  const def = UNITS[u.t], L = !!def.L, {W, H, D} = u, W2 = u.W2 || W, F = D + DT;
+  // one end of the unit: panel 18 thick to the door face, or only the side in the door colour (a neighbour is in the way)
+  const end = (e, face) => { if (!e || !e.k) return;
+    const t = e.k == 'panel' ? PANEL_T : 1.5, z1 = e.k == 'panel' ? F : D;
+    if (face == 'x0') B(-t, 0, y0, H, 0, z1, C.door, 'panel');
+    else if (face == 'x1') B(W, W + t, y0, H, 0, z1, C.door, 'panel');
+    else B(0, z1, y0, H, W2, W2 + t, C.door, 'panel'); };
+  end(E.a, L ? 'z1' : 'x0'); end(E.b, 'x1');
+  const out = e => e && e.k ? (e.k == 'panel' ? PANEL_T : 0) : null;       // null: nothing to go round (wall or neighbour)
+  const oa = out(E.a), ob = out(E.b);
+  /* a moulding round the visible faces: slices of the profile; fl = how much more the top of the slice stands
+     out on each side, so slopes and mitred corners come out by themselves */
+  const run = (P, up) => { const th = P.th;
+    const strip = (x0, x1, z0, z1, sides) => { for (let i = 1; i < P.pr.length; i++){
+      const [d0, p0] = P.pr[i-1], [d1, p1] = P.pr[i]; if (d1 - d0 < .01) continue;
+      const lo = up ? H + d0 : -d1, hi = up ? H + d1 : -d0, pb = up ? p0 : p1, pt = up ? p1 : p0, on = k => sides.includes(k) ? pb : 0, fl = {};
+      const b = B(x0 - on('x0'), x1 + on('x1'), lo, hi, z0 - on('z0'), z1 + on('z1'), C.door, 'mould');
+      if (pt != pb){ sides.forEach(k => fl[k] = pt - pb); b.fl = fl; } } };
+    const X1 = W + (ob || 0), Z1 = W2 + (oa || 0), X0 = L ? F - th : -(oa || 0);
+    strip(X0, X1, F - th, F, ['z1'].concat(ob != null ? ['x1'] : [], !L && oa != null ? ['x0'] : []));
+    if (ob != null && E.b.z < F - th) strip(X1 - th, X1, E.b.z, F - th, ['x1']);
+    if (L){
+      strip(F - th, F, F - th, Z1, ['x1'].concat(oa != null ? ['z1'] : []));
+      if (oa != null && E.a.z < F - th) strip(E.a.z, F - th, Z1 - th, Z1, ['z1']);
+    } else if (oa != null && E.a.z < F - th) strip(X0, X0 + th, E.a.z, F - th, ['x0']); };
+  if (E.co) run(CORNICE[E.co], true);
+  if (E.pe) run(PELMET[E.pe], false);
+  // LED profile under the unit, near the front
+  if (E.led){ const z = D - 60; if (!L) B(12, W - 12, -5, 0, z, z + 14, LED_C, 'led');
+    else { B(z, W - 12, -5, 0, z, z + 14, LED_C, 'led'); B(z, z + 14, -5, 0, z + 14, W2 - 12, LED_C, 'led'); } }
+}
+const LED_C = '#fff0d8';
+/* What finishes each unit of the room. o = {ends, cornice, pelmet, led}; R = room {L, W, H}.
+   Returns {ends:{unit id: E}, leds:[{a:[x,y,z], b:[x,y,z], low}]}. E.a = left end (L units: end of the second leg),
+   E.b = right end: {k:'panel'|'skin'|'', z}: 'panel' = 18 free next to the unit, 'skin' = a lower or shallower
+   neighbour in the way, so only the side is shown in the door colour, '' = at a wall or covered;
+   z = where a cornice return starts (behind it a neighbour goes just as high). */
+function finishRun(U, S, R, o){
+  const ends = {}, leds = [], floorStanding = d => d.layer == 'base' || d.layer == 'tall';
+  const yr = u => { const d = UNITS[u.t]; return [floorStanding(d) ? 0 : u.elev, u.elev + u.H + (d.layer == 'base' ? S.wt : 0)]; };
+  const rect = (u, x0, x1, z0, z1) => { const a = toWorld(u, x0, z0), b = toWorld(u, x1, z1); return {x0:Math.min(a[0], b[0]), x1:Math.max(a[0], b[0]), z0:Math.min(a[1], b[1]), z1:Math.max(a[1], b[1])}; };
+  const over = (p, q, e = 1) => p.x0 < q.x1 - e && q.x0 < p.x1 - e && p.z0 < q.z1 - e && q.z0 < p.z1 - e;
+  const all = U.map(u => ({u, f:footprint(u), y:yr(u)}));
+  all.forEach(({u, f, y}) => {
+    const d = UNITS[u.t]; if (d.layer == 'floor' || u.t == 'amFridge') return;
+    const L = !!d.L, {W, D} = u, W2 = u.W2 || W, top = u.elev + u.H, others = all.filter(q => q.u != u);
+    const side = (rc, at) => {       // at(t) = room point of the slab at depth t from the back
+      if (rc.x0 < -1 || rc.z0 < -1 || rc.x1 > R.L + 1 || rc.z1 > R.W + 1) return {k:'', z:0};
+      const near = others.filter(q => q.y[0] < top - 1 && q.y[1] > y[0] + 1 && q.f.some(p => over(p, rc)));
+      if (!near.length) return {k:'panel', z:0};
+      const cov = (t, h) => { const [x, z] = at(t); return near.some(q => h > q.y[0] && h < q.y[1] && q.f.some(p => x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1)); };
+      let open = false; for (let i = 0; i < 8 && !open; i++) for (const t of [.15, .5, .93]) if (!cov(t*D, y[0] + (i + .5)/8*(top - y[0]))){ open = true; break; }
+      if (!open) return {k:'', z:0};
+      let z = 0; for (let t = 5; t < D; t += 5) if (cov(t, top - 3)) z = t + 5;
+      return {k:'skin', z:z ? z + DT : 0};
+    };
+    const T = PANEL_T, E = {a:{k:'', z:0}, b:{k:'', z:0}};
+    if (o.ends){
+      const m = T - 1, e = .5;      // looked at the far side of the 18, so a neighbour a few mm away counts as covering
+      E.a = L ? side(rect(u, 0, D, W2 + e, W2 + T), t => toWorld(u, t, W2 + m)) : side(rect(u, -T, -e, 0, D), t => toWorld(u, -m, t));
+      E.b = side(rect(u, W + e, W + T, 0, D), t => toWorld(u, W + m, t));
+    }
+    const clear = (a, b) => !others.some(q => q.y[0] < b && q.y[1] > a && q.f.some(p => f.some(g => over(p, g))));
+    const co = (d.layer == 'wall' || d.layer == 'tall') && CORNICE[o.cornice];
+    if (co && top + co.h <= R.H + 1 && clear(top + 1, top + co.h)) E.co = o.cornice;
+    if (d.layer == 'wall' && clear(u.elev - 300, u.elev - 1)){
+      if (PELMET[o.pelmet]) E.pe = o.pelmet;
+      if (o.led){ E.led = 1;
+        const base = Math.max(0, ...others.filter(q => q.y[1] < u.elev && q.f.some(p => f.some(g => over(p, g)))).map(q => q.y[1]));
+        const seg = (x0, z0, x1, z1) => { const p = toWorld(u, x0, z0), q = toWorld(u, x1, z1); leds.push({a:[p[0], u.elev - 6, p[1]], b:[q[0], u.elev - 6, q[1]], low:base}); };
+        const z = D - 53; if (!L) seg(0, z, W, z); else { seg(z, z, W, z); seg(z, z, z, W2); } }
+    }
+    ends[u.id] = E;
+  });
+  // strips in one line become one long light
+  for (let i = 0; i < leds.length; i++) for (let j = leds.length - 1; j > i; j--){
+    const p = leds[i], q = leds[j]; if (Math.abs(p.a[1] - q.a[1]) > 1 || p.low != q.low) continue;
+    const ax = Math.abs(p.a[0] - p.b[0]) > Math.abs(p.a[2] - p.b[2]) ? 0 : 2, c = 2 - ax;
+    const ay = Math.abs(q.a[0] - q.b[0]) > Math.abs(q.a[2] - q.b[2]) ? 0 : 2; if (ax != ay || Math.abs(p.a[c] - q.a[c]) > 2) continue;
+    const v = [p.a[ax], p.b[ax]].sort((s, t) => s - t), w = [q.a[ax], q.b[ax]].sort((s, t) => s - t);
+    if (w[0] > v[1] + 40 || v[0] > w[1] + 40) continue;
+    p.a = [...p.a]; p.b = [...p.b]; p.a[ax] = Math.min(v[0], w[0]); p.b[ax] = Math.max(v[1], w[1]); leds.splice(j, 1); j = leds.length;
+  }
+  return {ends, leds};
 }
 
 function shade(hex, k){ const c = GL3D_RGB(hex).map(v => Math.round(Math.min(255, v*255*k)).toString(16).padStart(2, '0')); return '#' + c.join(''); }
@@ -989,6 +1096,9 @@ function worldBoxes(u, S){
     if (p.rot){ const q = toWorld(u, p.rot.px, p.rot.pz); o.rot = {px:q[0], pz:q[1], a:p.rot.a}; }   // toWorld turns by 90° steps: the angle stays
     if (p.mv) o.mv = mvW(p.mv);
     if (p.gr) o.gr = 1;
+    // mouldings: how much further the top of the slice stands out on each side, turned with the unit
+    if (p.fl){ o.fl = {}; Object.entries(p.fl).forEach(([k, v]) => { const sg = k[1] == '1' ? 1 : -1, d = dirW(k[0] == 'x' ? sg : 0, k[0] == 'z' ? sg : 0);
+      o.fl[Math.abs(d[0]) > .5 ? 'x' + (d[0] > 0 ? 1 : 0) : 'z' + (d[1] > 0 ? 1 : 0)] = v; }); }
     // seamless pieces of one board (sq / tk / ga): the faces turned with the unit
     if (p.tk) o.tk = u.id + ':' + p.tk;
     if (p.sq) o.sq = p.sq.replace(/([xz])([01])/g, (_, a, sd) => { const sg = sd == '1' ? 1 : -1, d = dirW(a == 'x' ? sg : 0, a == 'z' ? sg : 0);
@@ -1111,5 +1221,5 @@ const mm = v => String(Math.round(v * 10) / 10);
 function dimVL(x, y0, y1, t){ return `<path d="M${x} ${y0}V${y1}M${x-10} ${y0}H${x+10}M${x-10} ${y1}H${x+10}" stroke="var(--mute)" stroke-width="1.5" opacity=".8"/><text x="${x-12}" y="${(y0+y1)/2+10}" text-anchor="end" font-size="28" fill="var(--mute)">${t}</text>`; }
 function dimV(x, y0, y1, t, small){ return `<path d="M${x} ${y0}V${y1}M${x-14} ${y0}H${x+14}M${x-14} ${y1}H${x+14}" stroke="var(--mute)" stroke-width="2"/><text x="${x+16}" y="${(y0+y1)/2+14}" font-size="${small?30:40}" font-weight="${small?400:600}" fill="${small?'var(--mute)':'var(--ink)'}">${t}</text>`; }
 
-window.GU = {FF_TYPES, topBoxDoor, TB_LIFT_MAX, bifoldDoors, blindParts, hasSingleDoor, G, DT, COLORS, RANGES, GOLA_C, kindOf, drawerSets, drawerSet, drawerSetLabel, zoneOf, finishOf, fronts, parts, worldBoxes, footprint, bbox, extents, toWorld, elevationSVG, ovenOf, ovenKind, ovenLabel, doorOptions, doorsOf, ffOf, cornerHandle, shelfPlan, shelfInfo, hingeYs, doorKey, doorLabel, cornerCalc, cornerLeg, CV, displayDoors};
+window.GU = {finishRun, CORNICE, PELMET, FF_TYPES, topBoxDoor, TB_LIFT_MAX, bifoldDoors, blindParts, hasSingleDoor, G, DT, COLORS, RANGES, GOLA_C, kindOf, drawerSets, drawerSet, drawerSetLabel, zoneOf, finishOf, fronts, parts, worldBoxes, footprint, bbox, extents, toWorld, elevationSVG, ovenOf, ovenKind, ovenLabel, doorOptions, doorsOf, ffOf, cornerHandle, shelfPlan, shelfInfo, hingeYs, doorKey, doorLabel, cornerCalc, cornerLeg, CV, displayDoors};
 })();

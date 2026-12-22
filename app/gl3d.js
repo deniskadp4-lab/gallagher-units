@@ -36,9 +36,48 @@ THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars
   }`);
 const LIGHT = {sun:3.1, fill:0.86, hemi:0.35, env:0.15};   // measured: sage, white, ivory, oak, graphite within a few points of the swatch
 const SUN = new THREE.Vector3(-0.45, 0.85, 0.55).normalize();   // light from the front-left, above (a window)
+/* the two lights of the room: Day = the calibrated light above; Evening = soft warm light from the ceiling, LED strips stand out */
+const LOOK = {
+  day:     {sun:LIGHT.sun, sunC:0xfffbf6, dir:SUN, fill:LIGHT.fill, hemi:LIGHT.hemi, hemiC:0xffffff, env:LIGHT.env, led:110, ledC:0xffe2b8, win:1.1, winC:0xf4f9ff, ceil:0.72, bg:null},
+  evening: {sun:1.35, sunC:0xffdcb4, dir:new THREE.Vector3(-0.18, 1, 0.42).normalize(), fill:0.5, hemi:0.55, hemiC:0xffe6cc, env:0.08, led:330, ledC:0xffd49a, win:0, winC:0x8fb0d8, ceil:0.26, bg:[0.2, 0.2, 0.22]}
+};
 const COARSE = window.matchMedia && matchMedia('(pointer: coarse)').matches;   // phone / tablet: lighter settings
 const NO_SHADOW = new THREE.MeshDepthMaterial(); NO_SHADOW.colorWrite = NO_SHADOW.depthWrite = NO_SHADOW.depthTest = false;   // draws nothing into the shadow map
 const tmpC = new THREE.Color();
+/* ---------- LED strips and window light, worked out in the shader of every material ----------
+   LED strip = a line that lights what is below it (exact sum along the line), down to the worktop under it (low).
+   Window = a rectangle of sky light into the room (Lambert's formula for a polygon). Both soft, without shadows. */
+const NL = COARSE ? 4 : 8, NW = COARSE ? 2 : 4, V3 = n => Array.from({length:n}, () => new THREE.Vector3()), V4 = n => Array.from({length:n}, () => new THREE.Vector4());
+const GK = {gkNL:{value:0}, gkA:{value:V4(NL)}, gkB:{value:V3(NL)}, gkLC:{value:new THREE.Color(0)}, gkNW:{value:0}, gkP:{value:V3(NW)}, gkU:{value:V3(NW)}, gkV:{value:V3(NW)}, gkWC:{value:new THREE.Color(0)}};
+const GK_FN = `
+uniform int gkNL; uniform vec4 gkA[${NL}]; uniform vec3 gkB[${NL}]; uniform vec3 gkLC;
+uniform int gkNW; uniform vec3 gkP[${NW}]; uniform vec3 gkU[${NW}]; uniform vec3 gkV[${NW}]; uniform vec3 gkWC;
+vec3 gkEdge(vec3 a, vec3 b){ float c = clamp(dot(a, b), -0.9999, 0.9999); return cross(a, b) * (acos(c) / sqrt(1.0 - c*c)); }
+vec3 gkLight(vec3 vp, vec3 vn){
+  if (gkNL + gkNW == 0) return vec3(0.0);
+  mat3 R = transpose(mat3(viewMatrix)); vec3 p = R * (vp - viewMatrix[3].xyz), n = R * vn, sum = vec3(0.0);
+  for (int i = 0; i < ${NL}; i++){ if (i >= gkNL) break;
+    vec3 a = gkA[i].xyz - p, b = gkB[i] - p, d = normalize(gkB[i] - gkA[i].xyz);
+    float s0 = dot(a, d), s1 = dot(b, d); vec3 w = a - d*s0; float h2 = dot(w, w) + 2500.0, r0 = sqrt(h2 + s0*s0), r1 = sqrt(h2 + s1*s1);
+    float E = dot(n, w) * (s1/r1 - s0/r0) / h2 + dot(n, d) * (1.0/r0 - 1.0/r1);
+    sum += gkLC * max(E, 0.0) * smoothstep(-5.0, 150.0, w.y) * smoothstep(gkA[i].w - 30.0, gkA[i].w - 2.0, p.y);
+  }
+  for (int i = 0; i < ${NW}; i++){ if (i >= gkNW) break;
+    vec3 c = gkP[i] - p, u = gkU[i], v = gkV[i]; float side = dot(cross(u, v), -c); if (side <= 0.0) continue;
+    vec3 q0 = normalize(c - u - v), q1 = normalize(c + u - v), q2 = normalize(c + u + v), q3 = normalize(c - u + v);
+    vec3 F = gkEdge(q0, q1) + gkEdge(q1, q2) + gkEdge(q2, q3) + gkEdge(q3, q0);
+    sum += gkWC * max(-dot(F, n) * 0.5, 0.0);
+  }
+  return sum;
+}
+`;
+function roomLight(m){
+  m.onBeforeCompile = sh => { Object.assign(sh.uniforms, GK);
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', GK_FN + 'void main() {')
+      .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\nirradiance += gkLight(geometryPosition, geometryNormal);'); };
+  m.customProgramCacheKey = () => 'gk1';
+  return m;
+}
 /* sRGB colour (hex or [r,g,b] 0..1) -> linear values for vertex colours */
 function lin(rgb, k = 1){ tmpC.setRGB(rgb[0]*k, rgb[1]*k, rgb[2]*k, THREE.SRGBColorSpace); return [tmpC.r, tmpC.g, tmpC.b]; }
 
@@ -127,7 +166,8 @@ function isMetal(c){
 /* which material a box gets: by its tag and colour */
 function kindOf(b, shell, name){
   const c = (b.c || '').toLowerCase(), t = b.tag || '';
-  if (shell) return /floor/.test(name) ? (isWood(c) ? 'planks' : 'tiles') : 'wall';
+  if (t == 'led' || t == 'sky') return t;
+  if (shell) return name == 'ceil' ? 'ceiling' : /floor/.test(name) ? (isWood(c) ? 'planks' : 'tiles') : 'wall';
   if (c == '#5d6f70') return t == 'glass' ? 'glass' : 'darkGlass';
   if (c == '#cfdcdf' || c == '#dfe7ea') return 'glass';
   if (c == '#17191b' || c == '#202224') return 'blackGlass';
@@ -139,14 +179,14 @@ function kindOf(b, shell, name){
   if (t == 'app') return c == '#2b2d2f' ? 'darkMetal' : 'enamel';
   if (t == 'top') return isWood(c) ? 'woodTop' : c == '#b4b1aa' ? 'concrete' : 'stone';
   if (isWood(c)) return t == 'carcass' ? 'woodCarc' : 'wood';
-  if (b.gr && t == 'front') return 'ashPaint';
+  if (b.gr && (t == 'front' || t == 'panel' || t == 'mould')) return 'ashPaint';
   if (t == 'carcass') return 'melamine';
   return 'paint';
 }
 let MATS = null;
 function materials(){
   if (MATS) return MATS;
-  const T = textures(), P = o => { ['clearcoat','clearcoatRoughness'].forEach(k => delete o[k]); return new THREE.MeshStandardMaterial(Object.assign({vertexColors:true, metalness:0}, o)); };   // Standard: fast on every PC and phone
+  const T = textures(), P = o => { ['clearcoat','clearcoatRoughness'].forEach(k => delete o[k]); return roomLight(new THREE.MeshStandardMaterial(Object.assign({vertexColors:true, metalness:0}, o))); };   // Standard: fast on every PC and phone
   MATS = {
     paint:      P({roughness:0.5, clearcoat:0.25, clearcoatRoughness:0.45, map:T.wall}),          // satin painted fronts
     ashPaint:   P({roughness:0.5, map:T.ash}),                                              // painted ash (Springhill ash ranges, Casa)
@@ -169,7 +209,10 @@ function materials(){
     darkGlass:  P({roughness:0.05, transparent:true, opacity:0.82, clearcoat:1, clearcoatRoughness:0.02}),
     planks:     P({roughness:0.5, clearcoat:0.3, clearcoatRoughness:0.35, map:T.planks}),
     tiles:      P({roughness:0.35, clearcoat:0.2, clearcoatRoughness:0.3, map:T.tiles}),
-    wall:       P({roughness:0.92, map:T.wall})
+    wall:       P({roughness:0.92, map:T.wall}),
+    ceiling:    P({roughness:0.95, emissive:0xf6f3ec, emissiveIntensity:0.5}),
+    led:        new THREE.MeshBasicMaterial({vertexColors:true, toneMapped:false}),
+    sky:        new THREE.MeshBasicMaterial({vertexColors:true, toneMapped:false})
   };
   // world size of the texture on each material
   MATS.scale = {ashPaint:T.size.ash, paint:T.size.wall, wood:T.size.wood, woodCarc:T.size.wood, woodTop:T.size.wood, melamine:T.size.wall, stone:T.size.stone, concrete:T.size.stone,
@@ -226,17 +269,17 @@ class View3D {
     // lights tuned (Denis: more realistic colours) so a front facing you shows the catalogue colour:
     // near-white light (the old warm light turned every colour yellow and dark)
     sc.environmentIntensity = LIGHT.env;
-    sc.add(new THREE.HemisphereLight(0xffffff, 0xdedad4, LIGHT.hemi));
+    const hemi = new THREE.HemisphereLight(0xffffff, 0xdedad4, LIGHT.hemi); sc.add(hemi);
     const sun = this.sun = new THREE.DirectionalLight(0xfffbf6, LIGHT.sun);
     sun.castShadow = true; const ms = COARSE ? 1024 : 2048; sun.shadow.mapSize.set(ms, ms);
     sun.shadow.bias = -0.0005; sun.shadow.normalBias = 2.5; sun.shadow.radius = COARSE ? 3 : 14; sun.shadow.blurSamples = 10;
     sc.add(sun, sun.target);
-    const fill = new THREE.DirectionalLight(0xffffff, LIGHT.fill); fill.position.set(0.7, 0.45, 0.55); sc.add(fill);   // soft light from the right: sides are not black
+    const fill = new THREE.DirectionalLight(0xffffff, LIGHT.fill); fill.position.set(0.7, 0.45, 0.55); sc.add(fill); this._L = {hemi, fill};   // soft light from the right: sides are not black
     this.mats = materials();
     this.groups = {};
     this.movers = {}; this._static = {};   // doors / drawers that open with an animation (Units page)
     this.cam = {yaw:-0.55, pitch:0.42, dist:7000, target:[2000, 900, 1500], fov:0.8};
-    this.bg = [0.95, 0.94, 0.92];
+    this.bg = this.dayBg = [0.95, 0.94, 0.92];
     // ambient occlusion (soft dark in corners and gaps): computers only, drawn once the picture stops moving
     this.aoOn = !COARSE; this.comp = null;
     View3D.all.push(this);   // for testing in the browser console
@@ -247,6 +290,24 @@ class View3D {
     this.hq = true; this.aoOn = true; this._w = 0;
     const s = COARSE ? 2048 : 4096, sh = this.sun.shadow; sh.mapSize.set(s, s); sh.radius = COARSE ? 4 : 10;
     if (sh.map){ sh.map.dispose(); sh.map = null; } this.shadowDirty = true; this._shadowOnce = false;
+  }
+  /* light of the room (room planner). o = {mode:'day'|'evening', leds:[{a, b, low}], wins:[{p, u, v}] (centre and half sides,
+     u × v into the room), mirror: the daylight comes from the right} */
+  setLook(o){ this.look = o; this.shadowDirty = true; this._look = null; }
+  _applyLook(){
+    const o = this.look, K = LOOK[o && o.mode] || LOOK.day, L = o ? o.leds.slice(0, NL) : [], W = o && K.win ? o.wins.slice(0, NW) : [];
+    // the lamps under the wall units and the windows (shared by the materials: set before every picture)
+    GK.gkNL.value = L.length; L.forEach((s, i) => { GK.gkA.value[i].set(...s.a, s.low); GK.gkB.value[i].set(...s.b); });
+    GK.gkLC.value.set(K.ledC).multiplyScalar(K.led);
+    GK.gkNW.value = W.length; W.forEach((w, i) => { GK.gkP.value[i].set(...w.p); GK.gkU.value[i].set(...w.u); GK.gkV.value[i].set(...w.v); });
+    GK.gkWC.value.set(K.winC).multiplyScalar(K.win);
+    this.mats.ceiling.emissiveIntensity = K.ceil;
+    if (this._look == K) return; this._look = K;
+    const m = o && o.mirror ? -1 : 1;
+    this.sunDir = new THREE.Vector3(K.dir.x * m, K.dir.y, K.dir.z);
+    this.sun.intensity = K.sun; this.sun.color.set(K.sunC);
+    this._L.fill.intensity = K.fill; this._L.fill.position.set(0.7 * m, 0.45, 0.55); this._L.hemi.intensity = K.hemi; this._L.hemi.color.set(K.hemiC);
+    this.scene.environmentIntensity = K.env; this.bg = K.bg || this.dayBg;
   }
   _put(name, obj, sceneOf){
     const old = this.groups[name];
@@ -270,10 +331,11 @@ class View3D {
     boxes.forEach(b => { if (b.mv && !shell) (mv[b.mv.id] = mv[b.mv.id] || []).push(b); else stat.push(b); });
     const grp = new THREE.Group(); let total = 0;
     const build = (boxes, into) => { const by = {};
-    boxes.forEach(b => (by[kindOf(b, shell, name)] = by[kindOf(b, shell, name)] || []).push(b));
-    Object.entries(by).forEach(([k, list]) => {
+    // slices of a moulding keep sharp edges (key with '|'), so they read as one profile
+    boxes.forEach(b => { const k = kindOf(b, shell, name) + (b.tag == 'mould' ? '|' : ''); (by[k] = by[k] || []).push(b); });
+    Object.entries(by).forEach(([kk, list]) => { const k = kk.replace('|', '');
       const mat = M[k], sz = M.scale[k] || 1000, avg = mat.map ? mat.map.userData.avg : 1, grain = k == 'wood' || k == 'woodCarc' || k == 'woodTop' || k == 'ashPaint';
-      const round = !shell && !mat.transparent && k != 'hole', tpl = round ? RB : FLAT;
+      const round = !shell && !mat.transparent && k != 'hole' && k == kk, tpl = round ? RB : FLAT;
       const n = list.length * tpl.length, P = new Float32Array(n*3), N = new Float32Array(n*3), C = new Float32Array(n*3), U = new Float32Array(n*2); let o = 0, q = 0;
       list.forEach(b => {
         const col = b.rgb ? lin(b.rgb, 1) : lin(hexRGB(b.c)), lo = [b.x0, b.y0, b.z0], hi = [b.x1, b.y1, b.z1];
@@ -291,12 +353,18 @@ class View3D {
           // grain along the longer side of the face (stiles up, rails across, tops along)
           const uv = b.ga != null && ax.includes(b.ga) ? (ax[0] == b.ga ? ax : [ax[1], ax[0]]) : grain && dims[ax[1]] > dims[ax[0]] ? [ax[1], ax[0]] : ax;
           for (let k = 0; k < 3; k++) P[o+k] = v.sel[k] ? hi[k] - v.ins[k]*ch[k] : lo[k] + v.ins[k]*cl[k];
+          let nt = null;
+          if (b.fl){   // a slice of a moulding: its top stands out more (or less) than its bottom
+            const kx = b.fl['x' + v.sel[0]] || 0, kz = b.fl['z' + v.sel[2]] || 0;
+            if (v.sel[1]){ P[o] += v.sel[0] ? kx : -kx; P[o+2] += v.sel[2] ? kz : -kz; }
+            const kn = nn[0] ? kx : nn[2] ? kz : 0; if (kn){ const l = Math.hypot(dims[1], kn); nt = [nn[0]*dims[1]/l, -kn/l, nn[2]*dims[1]/l]; }
+          }
           U[q++] = P[o+uv[0]] / sz + (shell ? 0 : du); U[q++] = P[o+uv[1]] / sz + (shell ? 0 : dv);
           if (r){   // a door opened to its hinge angle: turn about the vertical hinge axis
             const dx = P[o] - r.px, dz = P[o+2] - r.pz;
             P[o] = r.px + dx*r.c - dz*r.s; P[o+2] = r.pz + dx*r.s + dz*r.c;
             N[o] = nn[0]*r.c - nn[2]*r.s; N[o+1] = nn[1]; N[o+2] = nn[0]*r.s + nn[2]*r.c;
-          } else N.set(nn, o);
+          } else N.set(nt || nn, o);
           C.set(col, o); o += 3;
         });
       });
@@ -305,7 +373,7 @@ class View3D {
       g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2));
       g.computeBoundingBox(); g.computeBoundingSphere();
       const m = new THREE.Mesh(g, mat);
-      m.receiveShadow = true; m.castShadow = !shell && k != 'glass';     // units cast shadows; floor and walls only receive them
+      m.receiveShadow = true; m.castShadow = !shell && k != 'glass' && k != 'led';     // units cast shadows; floor and walls only receive them
       // the room itself (walls, floor, window frames) never throws a shadow: soft (VSM) shadows would draw it too, so a
       // wall put half of the kitchen in the dark, or not, depending on which walls were hidden for the camera
       if (visible) m.customDepthMaterial = NO_SHADOW;
@@ -460,6 +528,7 @@ class View3D {
   }
   _draw(fine){
     if (fine && this.aoOn) this._ao();
+    this._applyLook();
     const e = this._sync();
     Object.values(this.groups).forEach(g => { g.obj.visible = !!g.n && !(g.visible && !g.visible(e)); });
     // shadows: worked out again only when the units changed (and the first time)
@@ -469,7 +538,7 @@ class View3D {
       if (!box.isEmpty()){
         // room for doors that swing out of the box
         const c = box.getCenter(new THREE.Vector3()), R = Math.max(500, box.getSize(new THREE.Vector3()).length() / 2) * (Object.keys(this.movers).length ? 1.4 : 1), sh = this.sun.shadow.camera;
-        this.sun.target.position.copy(c); this.sun.position.copy(c).addScaledVector(SUN, R * 2);
+        this.sun.target.position.copy(c); this.sun.position.copy(c).addScaledVector(this.sunDir, R * 2);
         sh.left = sh.bottom = -R; sh.right = sh.top = R; sh.near = R * 0.5; sh.far = R * 3.5; sh.updateProjectionMatrix();
         this.sun.target.updateMatrixWorld(); this.sun.updateMatrixWorld();
       }
