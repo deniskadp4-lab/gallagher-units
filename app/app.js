@@ -17,7 +17,9 @@ const DEF = {
 let st = JSON.parse(JSON.stringify(DEF));
 try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) st = Object.assign(st, s, {S:Object.assign({}, DEF.S, s.S), room:Object.assign({}, DEF.room, s.room)}); } catch(e){}
 let saveT = 0;
-const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch(e){} }, 250); };
+/* undo / redo in the room planner: kitchens (as text) before each change, see record() */
+const hist = {on:false, undo:[], redo:[], last:'', key:'', tag:null, lastTag:null, at:0, mark:null};
+const save = () => { record(); clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch(e){} }, 250); };
 const S = () => st.S;
 /* "Photo": a high-quality picture of the 3D view, shown big with a Save button */
 function takePhoto(view, name){
@@ -179,7 +181,9 @@ function sizeControls(t, sz, scope){
   let h = `<label class="f">${hLabel}</label><div class="chips">${chips('H', d.hStd, sz.H)}</div>`;
   if (t == 'topBox'){ const tb = GU.topBoxDoor(sz), canLift = sz.H <= GU.TB_LIFT_MAX;
     h += `<label class="f">Door</label><div class="chips"><button class="chip" data-${scope}="tb" data-v="lift" aria-pressed="${tb == 'lift'}" ${canLift ? '' : 'disabled'}>Lift-up (D40)</button><button class="chip" data-${scope}="tb" data-v="hinged" aria-pressed="${tb == 'hinged'}">Hinged</button></div>
-      <p class="hint">${tb == 'lift' ? `One lift-up door (D40) ${sz.H - 5} × ${sz.W - 4}, across the whole unit. Allow 140 above the unit to open it.` : `${sz.W > 650 ? 2 : 1} hinged door${sz.W > 650 ? 's' : ''}, ${sz.H - 5} high.`}${canLift ? '' : ' Lift-up only up to ' + GU.TB_LIFT_MAX + ' high.'}</p>`; }
+      <p class="hint">${tb == 'lift' ? `One lift-up door (D40) ${sz.H - 5} × ${sz.W - 4}, across the whole unit. Allow 140 above the unit to open it.` : `${sz.W > 650 ? 2 : 1} hinged door${sz.W > 650 ? 's' : ''}, ${sz.H - 5} high.`}${canLift ? '' : ' Lift-up only up to ' + GU.TB_LIFT_MAX + ' high.'}</p>`;
+    const gap = scope == 'sel' ? liftGap(sz) : null;
+    if (gap != null && gap < LIFT_CLEAR) h += `<p class="warn">Only ${fmt(Math.max(0, gap))} free above this unit: the lift-up door needs ${LIFT_CLEAR} to open. Put the unit lower, or choose Hinged.</p>`; }
   if (d.hFixed && d.dFixed) h += `<p class="hint">Depth ${d.d[2]} mm (fixed).</p>`;
   else h += `<div class="row">${d.hFixed ? `<div><label class="f">Depth</label><p class="hint" style="margin:6px 0 0">${d.dFixed ? d.d[2] + ' mm (fixed)' : ''}</p></div>` :
       `<div><label class="f" for="${scope}H">Other height (${d.h[0]}–${d.h[1]})</label><input type="number" id="${scope}H" data-${scope}="H" min="${d.h[0]}" max="${d.h[1]}" step="1" value="${sz.H}"></div>`}
@@ -440,6 +444,15 @@ function findSpot(u){
   u.x = Math.round(R.L/2 - (b.x1 - b.x0)/2); u.z = Math.round(R.W/2 - (b.z1 - b.z0)/2);
 }
 function overlapY(a, b){ const A = yRange(a), B = yRange(b); return A[0] < B[1] - 1 && B[0] < A[1] - 1; }
+/* free height above a lift-up (D40) top box in the room: up to the ceiling or a unit above it (catalogue: 140 to open) */
+const LIFT_CLEAR = 140;
+function liftGap(u){
+  if (u.t != 'topBox' || GU.topBoxDoor(u) != 'lift') return null;
+  const top = yRange(u)[1], F = GU.footprint(u); let lim = st.room.H;
+  units().forEach(o => { if (o.id == u.id) return; const y = yRange(o)[0]; if (y < top - 1 || y >= lim) return;
+    if (GU.footprint(o).some(p => F.some(q => p.x0 < q.x1 - 1 && q.x0 < p.x1 - 1 && p.z0 < q.z1 - 1 && q.z0 < p.z1 - 1))) lim = y; });
+  return lim - top;
+}
 function clashes(){
   const out = new Set(), U = units();
   for (let i=0;i<U.length;i++) for (let j=i+1;j<U.length;j++){
@@ -676,7 +689,7 @@ function renderSel(){
   dragMenu(box);
   $('selRot').onclick = () => { rotate(u); save(); redrawRoom(true); };
   $('selDup').onclick = () => { const b0 = bboxOf(u); const c = Object.assign({}, u, {id:st.seq++}); units().push(c); moveTo(c, b0.x1, b0.z0, false); st.sel = c.id; save(); redrawRoom(true); toast('Copy added next to it'); };
-  $('selDel').onclick = () => { const n = d.label; removeSel(); toast(n + ' deleted'); };
+  $('selDel').onclick = () => { const n = d.label; removeSel(); toast(n + ' deleted · Undo brings it back'); };
   placeMenu();
 }
 window.addEventListener('resize', () => { if (menu.open && !$('umenu').hidden) placeMenu(); });
@@ -741,6 +754,8 @@ function renderList(bad){
   if (U.length) $('uList').insertAdjacentHTML('beforeend', '<p class="hint">Double-click (double tap) a unit in the plan or in 3D: its menu opens. Drag the menu by its top bar to move it.</p>');
   $('uList').querySelectorAll('button').forEach(b => b.onclick = e => { if (e.ctrlKey || e.metaKey){ const r = b.getBoundingClientRect(); ctrlPick(byId(+b.dataset.id), r.right, r.top); return; } unpickAll(); st.sel = +b.dataset.id; save(); redrawRoom(); if (narrow()) closeDrawer(); const p = unitScreenPt(byId(st.sel)); openMenu(p[0], p[1]); });
   if (bad.size) $('uList').insertAdjacentHTML('beforeend', `<p class="warn">Red: units that overlap or do not fit in the room (walls or ceiling).</p>`);
+  const low = U.filter(u => { const g = liftGap(u); return g != null && g < LIFT_CLEAR; });
+  if (low.length) $('uList').insertAdjacentHTML('beforeend', `<p class="warn">${low.length == 1 ? 'A top box' : low.length + ' top boxes'} with a lift-up door (D40): only ${fmt(Math.max(0, Math.min(...low.map(liftGap))))} free above, the door needs ${LIFT_CLEAR} to open.</p>`);
 }
 function bindRoomInputs(){
   renderOpenings();
@@ -751,8 +766,8 @@ function bindRoomInputs(){
   $('sWa').onchange = () => { S().wallAuto = $('sWa').checked; if (!S().wallAuto) S().wallTop = $('sWy').value = wallLine(); save(); redrawRoom(true); };
   $('finishRoom').innerHTML = finishHTML();
   document.querySelectorAll('#viewMode .chip').forEach(b => b.onclick = () => { st.vm = b.dataset.vm; save(); applyVM(); });
-  $('exBtn').onclick = () => { if ((units().length || openings().length) && !confirm('Replace the room with the example kitchen?\n\nAll units, windows and doors in the room will be removed.')) return; example(); };
-  $('clrBtn').onclick = () => { if (units().length && confirm('Remove all units from the room?')){ st.units = []; st.sel = null; save(); redrawRoom(true); markClean(null); } };
+  $('exBtn').onclick = () => { if ((units().length || openings().length) && !confirm('Replace the room with the example kitchen?\n\nAll units, windows and doors in the room will be removed.')) return; hist.mark = st.order || {id:null, snap:null}; example(); };
+  $('clrBtn').onclick = () => { if (units().length && confirm('Remove all units from the room?')){ hist.mark = st.order || {id:null, snap:null}; st.units = []; st.sel = null; save(); redrawRoom(true); markClean(null); } };
   $('camFront').onclick = () => { Object.assign(view.cam, {yaw:0, pitch:0.08}); fitCam(true); };
   $('camPersp').onclick = () => { Object.assign(view.cam, {yaw:-0.55, pitch:0.42}); fitCam(true); };
   $('openBtn').onclick = toggleOpen;
@@ -1133,14 +1148,18 @@ function bind3D(){
 }
 document.addEventListener('keydown', e => {
   if (st.tab != 'room' || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
-  if (e.key == 'o' || e.key == 'O'){ toggleOpen(); return; }
+  if (e.ctrlKey || e.metaKey){
+    if (!$('modal').hidden) return;
+    if (e.code == 'KeyZ'){ e.preventDefault(); undoStep(e.shiftKey); } else if (e.code == 'KeyY'){ e.preventDefault(); undoStep(true); }
+    return; }                                                       // Ctrl + R etc. belong to the browser
+  if (e.code == 'KeyO'){ toggleOpen(); return; }
   if (e.key == 'Escape'){ if (menu.open) closeMenu(); closeDrawer(); if ((st.multi || []).length){ unpickAll(); redrawRoom(); } return; }
   if (picked().length > 1){ if (e.key == 'Delete' || e.key == 'Backspace'){ e.preventDefault(); const n = picked().length; removeSel(); toast(n + ' units deleted'); } return; }
   const u = byId(st.sel); if (!u) return;
-  if (e.key == 'r' || e.key == 'R'){ rotate(u); save(); redrawRoom(true); }
-  if (e.key == 'Delete' || e.key == 'Backspace'){ e.preventDefault(); removeSel(); }
+  if (e.code == 'KeyR'){ rotate(u); save(); redrawRoom(true); }
+  if (e.key == 'Delete' || e.key == 'Backspace'){ e.preventDefault(); removeSel(); toast(UNITS[u.t].label + ' deleted · Undo brings it back'); return; }
   const step = e.shiftKey ? 100 : 10, mv = {ArrowLeft:[-step,0], ArrowRight:[step,0], ArrowUp:[0,-step], ArrowDown:[0,step]}[e.key];
-  if (mv){ e.preventDefault(); u.x += mv[0]; u.z += mv[1]; save(); redrawRoom(true); }
+  if (mv){ e.preventDefault(); u.x += mv[0]; u.z += mv[1]; hist.tag = 'nudge' + u.id; save(); redrawRoom(true); }
 });
 
 /* ---------- redraw ---------- */
@@ -1184,6 +1203,34 @@ const newId = () => 'o' + Date.now().toString(36) + Math.random().toString(36).s
 function kitchenData(){ return JSON.parse(JSON.stringify({room:st.room, units:units(), seq:st.seq, S:Object.assign({}, st.S, {open:false})})); }   // open doors are only a view
 const kitchenSnap = () => JSON.stringify(kitchenData());
 function markClean(id){ st.order = {id:id || null, snap:kitchenSnap()}; save(); orderTag(); }
+/* ---------- undo / redo (room planner): every change of the kitchen keeps the kitchen before it ---------- */
+const histKey = k => k.replace(/,"elev":-?[\d.]+/g, '');              // worked out from the room, not a change
+/* called by save(): remembers the kitchen as it was before this change. Arrow-key steps in a row count as one. */
+function record(){
+  if (!hist.on) return;
+  const k = kitchenSnap(), key = histKey(k), tag = hist.tag, now = Date.now(); hist.tag = null;
+  if (key == hist.key){ hist.last = k; return; }
+  if (!(tag && tag == hist.lastTag && now - hist.at < 1200)){ hist.undo.push({k:hist.last, order:hist.mark}); if (hist.undo.length > 60) hist.undo.shift(); }
+  Object.assign(hist, {last:k, key, lastTag:tag, at:now, mark:null, redo:[]}); undoButtons();
+}
+function histReset(){ const k = kitchenSnap(); Object.assign(hist, {on:true, undo:[], redo:[], last:k, key:histKey(k), tag:null, lastTag:null, mark:null}); undoButtons(); }
+function undoButtons(){ $('undoBtn').disabled = !hist.undo.length; $('redoBtn').disabled = !hist.redo.length; }
+function undoStep(redo){
+  const from = redo ? hist.redo : hist.undo, to = redo ? hist.undo : hist.redo, e = from.pop(); if (!e) return;
+  to.push({k:hist.last, order:e.order ? st.order || {id:null, snap:null} : null});
+  const k = JSON.parse(e.k), open = !!S().open;
+  hist.on = false;
+  st.room = k.room; st.units = k.units; st.seq = k.seq; st.S = k.S;
+  if (e.order) st.order = e.order;                       // back over "Clear room" / "Example kitchen": the plan that was open
+  if (!byId(st.sel)) st.sel = null;
+  st.multi = (st.multi || []).filter(id => byId(id));
+  bindRoomInputs(); S().open = open; $('openBtn').setAttribute('aria-pressed', open); $('openBtn').textContent = open ? 'Close doors' : 'Open doors';
+  refreshFinish();
+  const now = kitchenSnap(); Object.assign(hist, {on:true, last:now, key:histKey(now), lastTag:null, mark:null});
+  save(); undoButtons(); toast(redo ? 'Put back' : 'Undone', 1200);
+}
+$('undoBtn').onclick = () => undoStep(false);
+$('redoBtn').onclick = () => undoStep(true);
 function isDirty(){ const o = st.order; return !o || o.snap == null ? units().length > 0 : o.snap != kitchenSnap(); }
 function curOrder(){ const id = st.order && st.order.id; return id ? loadOrders().find(o => o.id == id) || null : null; }
 function orderTag(){
@@ -1242,6 +1289,7 @@ function openOrder(id){
   bindRoomInputs(); refreshFinish(); renderCat(); markClean(o.id);
   setTab('room'); fitCam(true); redrawRoom(true);
   toast(`Opened: ${o.name}` + (fixed ? `. ${fixed} unit${fixed > 1 ? 's' : ''} changed to the standard size, check the gaps` : ''), fixed ? 7000 : 0);
+  histReset();                                           // undo does not go back into the plan that was open before
 }
 function duplicateOrder(id){
   const all = loadOrders(), o = all.find(x => x.id == id); if (!o) return;
@@ -1256,20 +1304,37 @@ function deleteOrder(id){
 const fileName = o => `Gallagher plan ${[o.job, o.name].filter(Boolean).join(' ')}`.replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.json';
 function exportOrder(id){
   const o = loadOrders().find(x => x.id == id); if (!o) return;
-  const blob = new Blob([JSON.stringify({gallagherPlan:1, plan:o}, null, 1)], {type:'application/json'});
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fileName(o); document.body.appendChild(a); a.click();
-  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); toast('Plan file saved (look in Downloads)');
+  saveFile(fileName(o), {gallagherPlan:1, plan:o}); toast('Plan file saved (look in Downloads)');
 }
+function saveFile(name, data){
+  const blob = new Blob([JSON.stringify(data, null, 1)], {type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+/* every saved plan in one file */
+$('ordBackup').onclick = () => {
+  const all = loadOrders(); if (!all.length){ toast('No saved plans yet'); return; }
+  saveFile(`Gallagher plans backup ${today()}.json`, {gallagherPlans:1, saved:new Date().toISOString(), plans:all});
+  toast(`${all.length} plan${all.length > 1 ? 's' : ''} saved in one file (look in Downloads)`, 4000);
+};
 $('ordImport').onclick = () => $('ordFile').click();
 $('ordFile').onchange = e => {
   const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
   const r = new FileReader();
   r.onload = () => {
-    let o = null; try { const j = JSON.parse(r.result); o = j && j.gallagherPlan ? j.plan : j && j.gallagherOrder ? j.order : null; } catch(err){}
-    if (!o || !o.data || !Array.isArray(o.data.units)){ toast('This file is not a Gallagher plan'); return; }
-    const all = loadOrders(), now = new Date().toISOString();
-    o = Object.assign(o, {id:all.some(x => x.id == o.id) || !o.id ? newId() : o.id, imported:now, name:o.name || 'Imported plan'});
-    all.push(o); if (storeOrders(all)){ renderOrders(); toast(`Imported: ${o.name}`); }
+    let L = [], backup = false;
+    try { const j = JSON.parse(r.result) || {}; backup = !!j.gallagherPlans; L = backup ? j.plans : [j.gallagherPlan ? j.plan : j.gallagherOrder ? j.order : null]; } catch(err){}
+    L = (Array.isArray(L) ? L : []).filter(o => o && o.data && Array.isArray(o.data.units));
+    if (!L.length){ toast(backup ? 'There are no plans in this file' : 'This file is not a Gallagher plan'); return; }
+    const all = loadOrders(), now = new Date().toISOString(); let n = 0, here = 0;
+    L.forEach(o => {
+      const same = all.find(x => x.id == o.id);
+      if (backup && same && same.saved == o.saved){ here++; return; }          // a backup never doubles or overwrites a plan
+      all.push(Object.assign(o, {id:same || !/^[\w-]+$/.test(o.id || '') ? newId() : o.id, imported:now, name:(o.name || 'Imported plan') + (backup && same ? ' (from backup)' : '')})); n++;
+    });
+    if (n && !storeOrders(all)) return;
+    renderOrders();
+    toast(!backup ? `Imported: ${L[0].name}` : `${n} plan${n == 1 ? '' : 's'} brought back` + (here ? `, ${here} already here` : ''), 4000);
   };
   r.readAsText(f);
 };
@@ -1350,6 +1415,7 @@ Object.keys(st.cat.sz).forEach(t => { if (!UNITS[t]) delete st.cat.sz[t]; });
 renderTypes(); renderCat(); bindRoomInputs(); applyVM();
 if (st.units == null){ st.units = []; setTab(st.tab); example(); }
 setTab(st.tab);
+histReset();
 
 /* ---------- installed app: offline + automatic updates (sw.js) ---------- */
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){

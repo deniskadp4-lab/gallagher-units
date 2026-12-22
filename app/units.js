@@ -210,8 +210,9 @@ function golaFronts(u){
     ch(0, -20, W, 20, -27, 0);                           // Gola Wall profile (19.6 × 27) under the unit
   } else {
     const fr = doorsOf(u) ? tallDoorFronts(u) : across(2, W-2, 0, H - G, 'door', 'none', 1);
-    fr.forEach(f => { f.w = Math.max(50, f.w - 30); });
-    put(fr); ch(W - 32, 0, 32, H, -2, 1);
+    const R = u.hand == 'R';                            // hinges on the right: the profile is on the left
+    fr.forEach(f => { f.w = Math.max(50, f.w - 30); if (R) f.x += 30; });
+    put(fr); ch(R ? 0 : W - 32, 0, 32, H, -2, 1);
   }
   return out;
 }
@@ -221,7 +222,7 @@ function golaFronts(u){
 const NO_HAND = {blindCorner:1, blindWall:1, amFridge:1, tallDisplay:1};
 function singleDoors(u, list){
   if (CORNER_L[u.t] || NO_HAND[kindOf(u)] || NO_HAND[u.t]) return [];
-  return list.filter(f => (f.k == 'door' || f.k == 'glass') && !f.fold && !f.gut && f.face == 'A' && f.w >= u.W - 6);
+  return list.filter(f => (f.k == 'door' || f.k == 'glass') && !f.fold && !f.gut && f.face == 'A' && f.w >= u.W - ((UNITS[u.t] || {}).gola == 'v' ? 36 : 6));   // Gola tall: the door is 30 narrower (profile)
 }
 function handed(u, list){
   if (u.hand == 'L' || u.hand == 'R') singleDoors(u, list).forEach(f => { f.side = u.hand == 'R' ? 'L' : 'R'; });
@@ -378,7 +379,8 @@ function ovenLabel(o){
 }
 function ovenOf(u){
   const L = (window.OVEN_UNITS || []).filter(o => o.H == u.H); if (!L.length) return null;
-  return L.find(o => o.id == u.oven) || (u.ovenKind && L.find(o => ovenKind(o) == u.ovenKind)) || L.find(o => o.id == 'Dan_3A') || L[0];
+  const id = (window.OVEN_SAME || {})[u.oven] || u.oven;
+  return L.find(o => o.id == id) || (u.ovenKind && L.find(o => ovenKind(o) == u.ovenKind)) || L.find(o => o.id == 'Dan_3A') || L[0];
 }
 /* same layout rules as the Oven tall units drawing: top fronts down from the carcass top
    (2.5 gap), bottom fronts up from the bottom (flush), oven aperture from the bottom mark,

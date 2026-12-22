@@ -23,11 +23,16 @@ def norm(u, src):
 def sig(o):
     return json.dumps([o['H'], o['top'], o['bot'], o['ov'], o.get('mic'), o.get('fil')], sort_keys=True)
 
-out, seen = [], set()
+# the rule of the Oven tall units page for "the same as a standard unit": same heights and appliances
+def page_sig(o):
+    return (o['H'], o['ov']['h'], (o.get('mic') or {}).get('h') or 0, tuple(f[0] for f in o['top']), tuple(f[0] for f in o['bot']))
+
+out, seen, std_ids, alias = [], set(), {}, {}
 for u in std:
-    o = norm(u, 'std'); seen.add(sig(o)); out.append(o)
+    o = norm(u, 'std'); seen.add(sig(o)); std_ids.setdefault(page_sig(o), o['id']); out.append(o)
 for u in new:
     o = norm(u, 'new')
+    if page_sig(o) in std_ids: alias[o['id']] = std_ids[page_sig(o)]; continue
     if sig(o) in seen: continue      # same as a standard unit
     seen.add(sig(o)); out.append(o)
 
@@ -83,6 +88,8 @@ with open(os.path.join(root, 'app', 'oven-data.js'), 'w', encoding='utf-8') as f
             '   data/oven_new_options.json (the Oven tall units section) and data/door_sizes.json.\n'
             '   Do not edit by hand. */\n')
     f.write('window.OVEN_UNITS = ' + json.dumps(out, separators=(',', ':')) + ';\n')
+    f.write('/* new options left out because a standard unit is the same: units saved with them get the standard one */\n')
+    f.write('window.OVEN_SAME = ' + json.dumps(alias, separators=(',', ':')) + ';\n')
     f.write('window.TALL_DOORS = ' + json.dumps(doors, separators=(',', ':')) + ';\n')
     f.write('window.FRIDGE_DOORS = ' + json.dumps(fridge, separators=(',', ':')) + ';\n')
 print(len(out), 'oven units,', len(doors), 'tall door layouts,', len(fridge), 'fridge door sets written')

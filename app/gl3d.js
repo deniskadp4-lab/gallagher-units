@@ -37,6 +37,7 @@ THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars
 const LIGHT = {sun:3.1, fill:0.86, hemi:0.35, env:0.15};   // measured: sage, white, ivory, oak, graphite within a few points of the swatch
 const SUN = new THREE.Vector3(-0.45, 0.85, 0.55).normalize();   // light from the front-left, above (a window)
 const COARSE = window.matchMedia && matchMedia('(pointer: coarse)').matches;   // phone / tablet: lighter settings
+const NO_SHADOW = new THREE.MeshDepthMaterial(); NO_SHADOW.colorWrite = NO_SHADOW.depthWrite = NO_SHADOW.depthTest = false;   // draws nothing into the shadow map
 const tmpC = new THREE.Color();
 /* sRGB colour (hex or [r,g,b] 0..1) -> linear values for vertex colours */
 function lin(rgb, k = 1){ tmpC.setRGB(rgb[0]*k, rgb[1]*k, rgb[2]*k, THREE.SRGBColorSpace); return [tmpC.r, tmpC.g, tmpC.b]; }
@@ -305,6 +306,9 @@ class View3D {
       g.computeBoundingBox(); g.computeBoundingSphere();
       const m = new THREE.Mesh(g, mat);
       m.receiveShadow = true; m.castShadow = !shell && k != 'glass';     // units cast shadows; floor and walls only receive them
+      // the room itself (walls, floor, window frames) never throws a shadow: soft (VSM) shadows would draw it too, so a
+      // wall put half of the kitchen in the dark, or not, depending on which walls were hidden for the camera
+      if (visible) m.customDepthMaterial = NO_SHADOW;
       if (mat.transparent) m.renderOrder = 1;
       into.add(m); total += n;
     }); };
