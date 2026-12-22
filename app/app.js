@@ -276,7 +276,7 @@ function renderCat(){
       <tr><td>Width</td><td>${sz.W}${d.w2 && d.L ? ' + ' + sz.W2 : ''} mm</td></tr>
       ${d.blind ? (b => `<tr><td>Door</td><td>${b.door} mm</td></tr><tr><td>Panel next to the door</td><td>${b.pnl} mm</td></tr><tr><td>Blank panel</td><td>${b.blank} mm (carcass board)</td></tr>`)(GU.blindParts(sz)) : ''}
       <tr><td>Height</td><td>${sz.H} mm</td></tr><tr><td>Depth</td><td>${sz.D} mm</td></tr>
-      ${['sink','hob','ovenBase'].includes(GU.kindOf(sz)) && !d.L ? `<tr><td>Top front</td><td>aluminium bar</td></tr>` : ''}
+      ${['sink','hob','ovenBase'].includes(GU.kindOf(sz)) && !d.L ? `<tr><td>Top front</td><td>${d.gola ? 'Gola profile' : 'aluminium bar'}</td></tr>` : ''}
       ${d.layer == 'floor' ? '' : GU.kindOf(sz) == 'sink' ? `<tr><td>Back</td><td>no solid back: removable panel ${sz.H - 315} high, on clips</td></tr>` : GU.kindOf(sz) == 'ovenBase' ? `<tr><td>Back</td><td>no solid back</td></tr>` : `<tr><td>Solid back</td><td>18 mm, same board as carcass</td></tr>`}
       <tr><td>Rear void</td><td>${d.rvoid} mm</td></tr><tr><td>Shelf depth</td><td>${shelf} mm</td></tr>
       ${GU.shelfInfo(u) ? `<tr><td>Shelves</td><td>${esc(GU.shelfInfo(u))}</td></tr>` : ''}
@@ -390,9 +390,13 @@ function bindCat3D(){
 /* ---------- room: units ---------- */
 const units = () => st.units || (st.units = []);
 /* fixed depths (570) also for units already in the room (tall units were adjustable before v1.0.28) */
-units().forEach(u => { const d = UNITS[u.t]; if (d && d.dFixed) u.D = d.d[2];
-  if (d && d.w[0] == d.w[1]) u.W = d.w[0];   // fixed-width units (oven base, fridge / oven housing 600)
-  if (u.t == 'tallDisplay'){ u.H = d.h[2]; if (!GU.bifoldDoors(u.W).includes(u.nd)) u.nd = GU.displayDoors(u); } });   // bifold: adjustable again (Denis, v1.0.69)
+units().forEach(u => { if (UNITS[u.t]) fixSaved(u); });
+/* a unit saved before a rule changed follows the rule now (start-up, an opened plan, a printed plan) */
+function fixSaved(u){
+  fixSize(u);
+  if (u.t == 'tallDisplay' && !GU.bifoldDoors(u.W).includes(u.nd)) u.nd = GU.displayDoors(u);   // bifold: only door counts that fit
+  return u;
+}
 const byId = id => units().find(u => u.id == id);
 function addUnit(t, opt){
   const sz = catSize(t), d = UNITS[t];
@@ -747,7 +751,7 @@ function bindRoomInputs(){
   $('sWa').onchange = () => { S().wallAuto = $('sWa').checked; if (!S().wallAuto) S().wallTop = $('sWy').value = wallLine(); save(); redrawRoom(true); };
   $('finishRoom').innerHTML = finishHTML();
   document.querySelectorAll('#viewMode .chip').forEach(b => b.onclick = () => { st.vm = b.dataset.vm; save(); applyVM(); });
-  $('exBtn').onclick = () => { if (units().length && !confirm('Replace the units in the room with the example kitchen?')) return; example(); };
+  $('exBtn').onclick = () => { if ((units().length || openings().length) && !confirm('Replace the room with the example kitchen?\n\nAll units, windows and doors in the room will be removed.')) return; example(); };
   $('clrBtn').onclick = () => { if (units().length && confirm('Remove all units from the room?')){ st.units = []; st.sel = null; save(); redrawRoom(true); markClean(null); } };
   $('camFront').onclick = () => { Object.assign(view.cam, {yaw:0, pitch:0.08}); fitCam(true); };
   $('camPersp').onclick = () => { Object.assign(view.cam, {yaw:-0.55, pitch:0.42}); fitCam(true); };
@@ -1177,7 +1181,7 @@ function storeOrders(a){ try { localStorage.setItem(OKEY, JSON.stringify(a)); re
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
 const newId = () => 'o' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 /* what an order keeps: room (with windows and doors), units, doors and finishes */
-function kitchenData(){ return JSON.parse(JSON.stringify({room:st.room, units:units(), seq:st.seq, S:st.S})); }
+function kitchenData(){ return JSON.parse(JSON.stringify({room:st.room, units:units(), seq:st.seq, S:Object.assign({}, st.S, {open:false})})); }   // open doors are only a view
 const kitchenSnap = () => JSON.stringify(kitchenData());
 function markClean(id){ st.order = {id:id || null, snap:kitchenSnap()}; save(); orderTag(); }
 function isDirty(){ const o = st.order; return !o || o.snap == null ? units().length > 0 : o.snap != kitchenSnap(); }
@@ -1229,11 +1233,15 @@ function openOrder(id){
   if (st.order && st.order.id == id && !isDirty()){ setTab('room'); return; }
   if (isDirty() && !confirm('The room has changes that are not saved.\n\nOpen this plan anyway? The changes will be lost.')) return;
   const k = JSON.parse(JSON.stringify(o.data || {}));
-  st.room = Object.assign({}, DEF.room, k.room); st.units = (k.units || []).filter(u => UNITS[u.t]).map(u => prep(u));
+  const sizes = u => [u.W, u.W2, u.H, u.D].join(); let fixed = 0;
+  st.room = Object.assign({}, DEF.room, k.room);
+  st.units = (k.units || []).filter(u => UNITS[u.t]).map(u => { const a = sizes(u); fixSaved(u); if (sizes(u) != a) fixed++; return u; });
+  st.units.forEach(prep);
   st.seq = Math.max(k.seq || 1, ...st.units.map(u => u.id + 1)); st.S = Object.assign({}, DEF.S, k.S);
   st.sel = null; st.multi = []; closeMenu();
   bindRoomInputs(); refreshFinish(); renderCat(); markClean(o.id);
-  setTab('room'); fitCam(true); redrawRoom(true); toast(`Opened: ${o.name}`);
+  setTab('room'); fitCam(true); redrawRoom(true);
+  toast(`Opened: ${o.name}` + (fixed ? `. ${fixed} unit${fixed > 1 ? 's' : ''} changed to the standard size, check the gaps` : ''), fixed ? 7000 : 0);
 }
 function duplicateOrder(id){
   const all = loadOrders(), o = all.find(x => x.id == id); if (!o) return;
@@ -1290,6 +1298,8 @@ function unitDetails(u){
   T(() => d.ff && 'Fridge: ' + (GU.FF_TYPES.find(([k]) => k == GU.ffOf(u)) || [])[1]);
   T(() => { const o = !d.oven && GU.doorsOf(u); return o && o.d ? 'Doors ' + o.d.join(' + ') : ''; });
   T(() => d.oven && GU.ovenOf(u) && 'Oven: ' + GU.ovenLabel(GU.ovenOf(u)));
+  T(() => u.t == 'topBox' && (GU.topBoxDoor(u) == 'lift' ? 'Lift-up door (D40)' : GU.fronts(u).length + ' hinged door' + (GU.fronts(u).length > 1 ? 's' : '')));
+  T(() => u.t == 'tallDisplay' && (n => `${n} ${u.gl === 0 ? 'plain' : 'glass'} doors, ` + (n == 2 ? `the pair folds to the ${u.fs == 'R' ? 'right' : 'left'}` : n == 3 ? 'two fold to the left, one opens to the right' : 'two fold to each side'))(GU.displayDoors(u)));
   T(() => d.blind && (b => `Door ${b.door}, panel ${b.pnl}, blank panel ${b.blank}, return ${b.fil}`)(GU.blindParts(u)));
   T(() => d.L && (c => `Doors ${c.DA} + ${c.DB} × ${c.Dh}`)(GU.cornerCalc(u)));
   T(() => GU.hasSingleDoor(u) && (u.hand == 'R' ? 'Right hand (hinges right)' : 'Left hand (hinges left)'));
@@ -1310,7 +1320,7 @@ function finishRows(s){
 function printOrder(id){
   const o = id ? loadOrders().find(x => x.id == id) : null; if (id && !o) return;
   const k = o ? o.data : kitchenData(), s = Object.assign({}, DEF.S, k.S), R = k.room || DEF.room;
-  const U = (k.units || []).filter(u => UNITS[u.t]).map(u => JSON.parse(JSON.stringify(u)));
+  const U = (k.units || []).filter(u => UNITS[u.t]).map(u => fixSaved(JSON.parse(JSON.stringify(u))));
   const layerOrder = {base:0, tall:1, wall:2, counter:3, floor:4};
   U.sort((a, b) => (layerOrder[UNITS[a.t].layer] ?? 9) - (layerOrder[UNITS[b.t].layer] ?? 9) || (a.id - b.id));
   const opens = (R.open || []).map(w => `${w.k == 'window' ? 'Window' : 'Door'} ${w.w} × ${w.h} on the ${WALLS[w.wall][0].toLowerCase()}, ${w.x} from the ${WALLS[w.wall][1] == 'x' ? 'left' : 'back'} wall${w.k == 'window' ? ', ' + w.y + ' from the floor' : ''}`);

@@ -53,7 +53,7 @@ window.UNITS = {
   tallOven:    {label:'Tall oven housing',      group:'Tall units', layer:'tall', w:[600,600,600], d:[570,570,570], dFixed:true, h:[1965,2155,2145], hStd:TALL_H, hFixed:true, rvoid:27, ovenH:true, oven:true,
                 note:'Exact oven / micro / drawer layouts for the workshop are in the Oven tall units section.'},
   cornerLarder:{label:'Larder corner unit (L)', group:'Tall units', layer:'tall', w:[850,1300,900], w2:[850,1300,900], w2Label:'Second width', d:[570,570,570], dFixed:true, h:[1965,2155,2150], hStd:TALL_H, hFixed:true, rvoid:27, ovenH:true, L:true,
-                note:'Sizes from the Gallagher Corner Unit Calculator: larder corner 570 deep, shelves 470, 180° (crocodile) hinges, gutter between the doors (none, or door material fixed to the door on top).'},
+                note:'Sizes from the Gallagher Corner Unit Calculator: larder corner 570 deep, shelves 525, 180° (crocodile) hinges, gutter between the doors (none, or door material fixed to the door on top).'},
   tallDisplay: {label:'Bifold unit (on worktop)', group:'Tall units', layer:'counter', w:[600,1200,1200], wq:[600,800,900,1000,1200], d:[300,600,400], h:[1220,1220,1220], hStd:[1220], hFixed:true, rvoid:17, nd:[2,4,4], gl:[0,1,0],
                 note:'Adjustable (Springhill top bi-fold pantry, Denis): 1220 high (doors 1215), width 600–1200, depth 300–600 (standard 400). 2, 3 or 4 doors: each door 297–597 wide as in the catalogue (600–1200 for a pair), so 2 doors 600–1200, 3 doors 900–1200, 4 doors 1200. Stands on the worktop, no bottom: open 500 mm from the worktop to the fixed shelf, full width. Above it a vertical divider and 4 removable shelves (2 each side). Service void 17 behind the back. 3 or 4 doors fold like an accordion (bifold).'},
   /* Gola (handleless) units: Springhill Gola grids - base units 755 high with 715 fronts under the
@@ -61,7 +61,7 @@ window.UNITS = {
      under them; tall units with the Gola vertical profile. Built like the normal unit named in 'as'. */
   golaBase:    Object.assign({}, GOLA, {label:'Gola base unit',         as:'base',     w:[150,1000,600], rvoid:82}),
   golaDrawer:  Object.assign({}, GOLA, {label:'Gola drawer unit',       as:'drawer',   w:[150,1000,600], rvoid:82, dl:true}),
-  golaSink:    Object.assign({}, GOLA, {label:'Gola sink unit',         as:'sink',     w:[300,1000,600], rvoid:82, note:'Sink unit: bottom shelf 470. No solid back: a removable back panel 405 high (height − 315) and a removable shelf 300 deep, both on plastic clips; open niche above for the bowl, an aluminium bar at the top front instead of a top board.'}),
+  golaSink:    Object.assign({}, GOLA, {label:'Gola sink unit',         as:'sink',     w:[300,1000,600], rvoid:82, note:'Sink unit: bottom shelf 470. No solid back: a removable back panel 440 high (height − 315) and a removable shelf 300 deep, both on plastic clips; open niche above for the bowl, the Gola profile at the top front instead of a top board.'}),
   golaOvenBase:Object.assign({}, GOLA, {label:'Gola oven base',         as:'ovenBase', w:[600,600,600],  rvoid:12, note:GOLA.note + ' Oven under the channel, 110 filler below it.'}),
   golaWall:    {label:'Gola wall unit',  group:GOLA.group, layer:'wall', as:'wall', gola:'w', w:[150,1000,600], d:[180,400,300], h:WALL_H, hStd:WALL_HS, hFixed:true, rvoid:5,
                 note:'Wall unit with the Gola Wall profile (19.6 × 27) under it, no handles. Profile colour follows the handle colour (Copper = Brass, Black = Graphite, Chrome = Aluminium).'},

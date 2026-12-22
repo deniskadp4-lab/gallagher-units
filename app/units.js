@@ -310,13 +310,13 @@ function fronts0(u){
       /* [blind part][panel 140][door] + an L filler: the return (35-40) stands at 90° on the
          panel, about 40 mm from the door (Denis), in the front line of the other run. The first
          unit of that run butts against it, so its door and handle clear the blind door. */
-      const dw = Math.min(W2, W - 4), d = UNITS[t] || UNITS.blindCorner, hpos = t == 'blindWall' ? 'bottom' : 'top';
+      const dw = Math.min(W2, W - 4), d = UNITS[t] || UNITS.blindCorner, hpos = t == 'blindWall' ? 'bottom' : 'top', y = t == 'blindWall' ? G : 0;   // wall unit: 2.5 top and bottom, as every wall unit (Denis)
       const pn = Math.max(0, u.pnl ?? d.pnl[2]), fl = Math.max(0, u.fil ?? d.fil[2]);
       const px = Math.max(2, W - 2 - dw - G - pn);
-      add([{x:2, y:0, w:Math.max(0, px - G - 2), h:top, k:'blank', hp:'none'}]);
-      if (pn > 0) add([{x:px, y:0, w:pn, h:top, k:'filler', hp:'none'}]);
-      if (fl > 0) add([{x:Math.max(px, W - 2 - dw - RET_GAP - DT), y:0, w:DT, h:top, k:'ret', depth:fl, hp:'none'}]);
-      add([{x:W - 2 - dw, y:0, w:dw, h:top, k:'door', hp:hpos, side:'R'}]); break; }   // hinged on the inner side (next to the panel), handle on the outer end (Denis)
+      add([{x:2, y, w:Math.max(0, px - G - 2), h:top, k:'blank', hp:'none'}]);
+      if (pn > 0) add([{x:px, y, w:pn, h:top, k:'filler', hp:'none'}]);
+      if (fl > 0) add([{x:Math.max(px, W - 2 - dw - RET_GAP - DT), y, w:DT, h:top, k:'ret', depth:fl, hp:'none'}]);
+      add([{x:W - 2 - dw, y, w:dw, h:top, k:'door', hp:hpos, side:'R'}]); break; }   // hinged on the inner side (next to the panel), handle on the outer end (Denis)
     case 'cornerBase': case 'cornerWall': case 'cornerLarder': {
       // doors from the Corner Unit Calculator: hinged on the outer gables, they meet at the corner
       // one handle only (Denis): on the left door (leg B) or the right door (leg A); that door opens first
